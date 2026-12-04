@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useLocalization } from '../i18n/context.ts'
 import { Button, Card } from '../ui/controls.tsx'
@@ -19,10 +19,23 @@ export function VoicePanel({ listening, onMeasurements }: { listening: Listening
   const { phase } = useSyncExternalStore(listening.session.subscribe, listening.session.getState)
   const { permissions, ask, openSettings } = usePermissions()
   const missing = permissions && firstMissing(permissions)
+  // Opened when the finger leaves: if what it lies on goes away before that, React Native loses the next tap
+  const held = useRef(false)
+  const letGo = () => {
+    if (held.current) onMeasurements()
+    held.current = false
+  }
   return (
     <Card>
       <View style={styles.line}>
-        <Pressable accessible={false} delayLongPress={HOLD_MS} onLongPress={onMeasurements}>
+        <Pressable
+          accessible={false}
+          delayLongPress={HOLD_MS}
+          onLongPress={() => {
+            held.current = true
+          }}
+          onPressOut={letGo}
+        >
           <Text role="heading" style={styles.title}>{t('listen.title')}</Text>
         </Pressable>
         <Text style={styles.badge}>{t('listen.badge')}</Text>
