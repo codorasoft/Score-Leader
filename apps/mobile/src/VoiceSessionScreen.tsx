@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { AppState, Linking, Platform, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, View } from 'react-native'
-import type { Health, StatsSnapshot } from './diagnostics/captureStats.ts'
+import { bannerLines } from './diagnostics/banner.ts'
+import type { StatsSnapshot } from './diagnostics/captureStats.ts'
 import { toDbfs } from './diagnostics/level.ts'
 import { clockTime, describeSegment, seconds } from './diagnostics/report.ts'
 import { askPermissions, describeMissing, readPermissions, type Permissions } from './permissions.ts'
@@ -126,14 +127,6 @@ export function VoiceSessionScreen() {
   )
 }
 
-const HEALTH_TEXT: Record<Health, string> = {
-  waiting: 'waiting for the first audio',
-  live: 'audio is arriving',
-  silent: 'audio is ALL ZEROS: the system is muting the microphone',
-  stalled: 'NO AUDIO is arriving',
-  paused: 'paused from the notification, the microphone is still reserved',
-}
-
 /** Always on screen, above everything that scrolls. */
 function StatusBanner({ session, stats }: { session: SessionState; stats: StatsSnapshot | null }) {
   const recording = session.phase === 'recording'
@@ -149,8 +142,11 @@ function StatusBanner({ session, stats }: { session: SessionState; stats: StatsS
   return (
     <View style={[styles.banner, background]} accessibilityLiveRegion="polite">
       <Text style={styles.title}>{title}</Text>
-      {health && <Text style={styles.text}>{HEALTH_TEXT[health]}</Text>}
-      {session.interrupted && <Text style={styles.text}>The system reports an interruption.</Text>}
+      {bannerLines(health, session.interrupted).map((line) => (
+        <Text key={line} style={styles.text}>
+          {line}
+        </Text>
+      ))}
     </View>
   )
 }
