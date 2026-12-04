@@ -214,7 +214,11 @@ Add a row for every run. Leave nothing out, least of all the failures. **Tests t
 | 2026-12-04 | 1 | Samsung Galaxy A23, Android 14, One UI 6.1 | Release | Off | Screen on for 7 min 47 s: 100% | 0.4 s, at the start | None | 465 of 467 | Pass | The first minutes of the long run below |
 | 2026-12-04 | 3 | The same | Release | Off | 100% of 521 s | 0.1 s | None | 0 of 521 | Pass | Nothing was played near the phone, only the sounds of the room. The run ended because the app's screen was closed, not with Stop. The microphone was released |
 | 2026-12-04 | 4, 5 | The same | Release | Off | **100% of 7421 s (2 h 3 min 41 s)** | **0.1 s** | None | 0 of 7421 | **Pass** | See below |
-| | 2, 6 to 23 | | | | | | | | Not run | |
+| 2026-12-04 | 7 (part) | The same | Release | Off | 100% of 255.9 s | 0.1 s | None | 0 of 255 | Pass | Only a video app and the browser, no camera and no chat app. See [below](#the-shorter-runs) |
+| 2026-12-04 | 8, 15 | The same | Release | **On** | 100% of 1202.7 s, about 19 min of it locked | 0.1 s | None | 0 of 1202 | Pass | A 5-minute timer rang behind the lock screen. See [below](#the-shorter-runs) |
+| 2026-12-04 | 11, 12 | The same | | | | | | | Not run | The phone had no SIM card, so it could not be called. A call over the internet was not used instead, it is a different test |
+| | 16, 17 | | | | | | | | Not run | Not known whether there is a headset to test with |
+| | 2, 6, 9, 10, 13, 14, 18 to 23 | | | | | | | | Not run | |
 | | All | iPhone | | | | | | | Not run | |
 
 About the long run:
@@ -230,7 +234,27 @@ About the long run:
 - On Stop the service ended within the same second (system log). Six minutes later there was no notification, no microphone use and no wake lock. What the banner said was not noted.
 - The saved report, read after a restart of the app, was the same as the one printed at Stop.
 
-It is test 5 once, on one phone. The plan asks for three times in a row, on three kinds of phone, and test 6 with locking and unlocking as a coach would.
+### The shorter runs
+
+Same evening, same installed build, unplugged, "battery optimised". The owner pressed everything by hand; times are the phone's clock.
+
+**Other apps in front** (21:05:58 to 21:10:17, 4 min 20 s instead of the 5 the plan asks for):
+
+- The app was in the background for 255.9 s. By the owner's account that was YouTube and the browser. 2593 callbacks in the session, no gap over 0.5 s. Android had not muted the app in any sample, taken about every 13 s from 21:06:21 on.
+- 16 s after Start another app took the sound for good (`onAudioFocusChange: -1`), and the app logged "Interruption began". An end never came, although all the audio arrived. The owner saw the message on
+  coming back. The banner of the installed build showed it as long as the session lasted; since then it leaves the interruption out while audio arrives. That new banner has not been on a phone.
+- The colour of the banner was not noted.
+
+**Battery saver, locked, with a timer** (21:12:46 to 21:33:07):
+
+- The screen was off from 21:13:28 at the latest until the app was opened at 21:32:50. Battery saver was on in all six readings. 12203 callbacks, 600 in every full minute after the first, no gap over 0.5 s.
+- With battery saver on, Android went into deep Doze within about two minutes (seen at 21:15:36) and stayed there in every later sample, about every two minutes until 21:31:45. The app was not muted.
+  adb over Wi-Fi was connected, which can keep a phone more awake than it would be in a pocket.
+- The timer rang at 21:18:09. The app logged "Interruption began", and five seconds later "Interruption ended". Not one callback was missing in that minute.
+- Battery: 54% at the start and at the end, in whole percents.
+- On Stop the service ended within the same second (system log). What the banner said was not noted.
+
+Those two were each run once. The long run is test 5 once, on one phone. The plan asks for three times in a row, on three kinds of phone, and test 6 with locking and unlocking as a coach would.
 
 ## What the emulator showed
 

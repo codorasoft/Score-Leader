@@ -1,7 +1,7 @@
 # Findings: continuous microphone capture with Expo
 
 Read on 2026-12-04 from the published packages and official documentation. Later the same day the Android release build was used on an
-emulator and, for two runs, on one phone. Nothing was run on an iPhone. Each claim is marked:
+emulator and, for a few runs, on one phone. Nothing was run on an iPhone. Each claim is marked:
 
 - **Fact**: read in the source or documentation named beside it.
 - **Inference**: follows from facts, but nobody has seen it happen.
@@ -19,7 +19,8 @@ Use **react-native-audio-api**. From reading its source, it has every native pie
 Android microphone foreground service with a notification, the iOS background mode, interruption and route events.
 
 **On one Android phone it did the job:** 2 hours behind the locked screen, all the audio in JS, no gap. See the [results](device-test-plan.md#results).
-That is one quiet run. Calls, Bluetooth, battery saver, other phones and everything on an iPhone are open.
+That is one quiet run. Twenty minutes with battery saver on and a timer ringing went as well, and so did four minutes behind a video app and the browser. Calls, Bluetooth, other phones and
+everything on an iPhone are open.
 
 **No Kotlin or Swift of our own is needed to run the experiment.** Whether some is needed for the product is **unknown**, and it depends on
 the device results. The most likely reasons are listed [below](#are-kotlin-or-swift-modules-needed).
@@ -70,6 +71,7 @@ measured. The interface in `src/engine/types.ts` is there in case this changes.
   [Doze page](https://developer.android.com/training/monitoring-device-state/doze-standby) only says that wake locks are ignored.
   **Emulator:** `dumpsys power` shows the wake lock `AudioIn` held in the app's name for as long as the microphone is open, also in forced Doze.
   **Phone:** the same wake lock, and the two clocks stayed together for 2 hours, so the CPU did not sleep. The phone went into deep Doze by itself, and the audio went on.
+  With battery saver on it was in deep Doze within about two minutes, and the audio went on just the same.
   **Unknown:** what other phone makers changed, and what Samsung does on other models or after days of use.
 - **Fact. JS timers stop.** React Native pauses `setTimeout` and `setInterval` when the activity pauses, unless a headless JS task is running
   (RN `JavaTimerManager.kt`, `onHostPause`). So "JS timer ran 0 times" in the background is expected on Android and is not a failure of the audio.
@@ -113,7 +115,7 @@ A lost callback cannot be found from the library's own timestamps: `when` is the
 | How it shows | As `interruption` / `duck` events when audio focus is lost, and as zeros in the audio. The call always gets the microphone ([rules](https://developer.android.com/media/platform/sharing-audio-input)) | As an `interruption` event, then no callbacks until the session is back |
 | Who resumes | Nothing was stopped, so there is nothing to resume | The library restarts recording when the interruption ends, and tries again when the app comes to the front (RNAA `SystemNotificationManager.mm`) |
 | Cost | Focus is what makes other apps' music quieter. The library offers no other way to hear about interruptions | None |
-| Weak point | When another app starts music, focus is gone for good: the interruption never "ends" while audio still arrives, and a later call sends no event. **Phone:** exactly that, behind a video. The banner therefore leaves the interruption out while audio arrives. Trust the audio numbers, not this flag | "Ended" does not always come |
+| Weak point | When another app starts music, focus is gone for good: the interruption never "ends" while audio still arrives, and a later call sends no event. **Phone:** exactly that, behind a video. A timer that rings only borrows the focus, and its end did come. The banner therefore leaves the interruption out while audio arrives. Trust the audio numbers, not this flag | "Ended" does not always come |
 
 Not exposed to JS by the library, and not found in its source:
 
@@ -176,7 +178,7 @@ and its config plugin.
 | Work without a screen: timers, retries, uploads | Already known from source: JS timers stop on Android behind the lock screen | Drive the work from audio callbacks, use a headless task, or go native |
 | Speech recognition on the phone during the match | Not part of this test | Very likely a native library. A separate decision |
 
-**So far:** on one Android phone none of these gaps showed in 2 quiet hours, so nothing calls for native code yet.
+**So far:** on one Android phone none of these gaps showed in 2 quiet hours, with battery saver, behind a timer or behind other apps, so nothing calls for native code yet.
 
 **Inference:** if the locked-screen tests pass, the first version can stay in TypeScript, and Android's `isClientSilenced` is the first native addition worth having.
 If they fail, the second column says which side to build natively. Writing both modules now would be work without evidence.
