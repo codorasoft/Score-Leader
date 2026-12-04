@@ -7,6 +7,13 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0b1220",
     "platforms": ["ios", "android"],
+    "locales": {
+      "ar": {
+        "ios": {
+          "NSMicrophoneUsageDescription": "يُستخدم المايكروفون فقط بعد أن تضغط على «ابدأ الاستماع». الصوت لا يُحفظ ولا يغادر الهاتف."
+        }
+      }
+    },
     "ios": {
       "bundleIdentifier": "com.example.refereedemo"
     },
@@ -20,6 +27,26 @@
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
-    "plugins": ["expo-sqlite", "./plugins/releaseWithoutInternet.js"]
+    "plugins": [
+      "expo-sqlite",
+      "./plugins/releaseWithoutInternet.js",
+      [
+        "react-native-audio-api",
+        {
+          "iosBackgroundMode": true,
+          "iosMicrophonePermission": "The microphone is used only after you press Start listening. The sound is not saved and does not leave the phone.",
+          "androidPermissions": [
+            "android.permission.RECORD_AUDIO",
+            "android.permission.MODIFY_AUDIO_SETTINGS",
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_MICROPHONE"
+          ],
+          "androidForegroundService": true,
+          "androidFSTypes": ["microphone"],
+          "androidFSStopWithTask": true
+        }
+      ]
+    ]
   }
 }
