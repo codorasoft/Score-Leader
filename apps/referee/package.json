@@ -15,6 +15,7 @@
     "lint": "oxlint --deny-warnings",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/**/*.check.ts\"",
     "test:locked": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/locked-screen-test.ts",
+    "score:voice": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/score-voice.ts",
     "check": "npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {
