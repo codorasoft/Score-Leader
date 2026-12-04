@@ -21,6 +21,7 @@
     },
     "plugins": [
       "expo-dev-client",
+      "./plugins/releaseWithoutInternet.js",
       [
         "react-native-audio-api",
         {
