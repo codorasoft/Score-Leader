@@ -1,0 +1,187 @@
+name: Mobile POC
+
+# Only for apps/mobile, apart from the website's ci.yml: another workflow, another cache, no shared steps.
+#
+# Do not make a job of this workflow a required check as it is. With the path filters below GitHub does not start it for
+# other pull requests, and a required check that never starts stays "Expected", which blocks the merge of every web change.
+on:
+  pull_request:
+    paths: ['apps/mobile/**', '.github/workflows/mobile.yml']
+  push:
+    branches: [main]
+    paths: ['apps/mobile/**', '.github/workflows/mobile.yml']
+  workflow_dispatch:
+
+# Read-only token; no secrets, no signing keys, nothing is published
+permissions:
+  contents: read
+
+# A newer push to the same pull request replaces the run still going; runs on main are never cancelled
+concurrency:
+  group: mobile-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    # Written out, GitHub adds "pipefail" to it
+    shell: bash
+    working-directory: apps/mobile
+
+env:
+  EXPO_NO_TELEMETRY: '1'
+  COCOAPODS_DISABLE_STATS: 'true'
+
+jobs:
+  check:
+    name: Check and bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      native: ${{ steps.changes.outputs.native }}
+    steps:
+      # Two commits deep: on a pull request GitHub checks out a merge commit, and its first parent is the base branch
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      # The native builds take about ten minutes each. The app's own code is all TypeScript, so a pull request that only touches
+      # that code, its tests or the documents cannot break them. Anything else, files nobody has thought of included, counts.
+      - name: Does the pull request change the native projects?
+        id: changes
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- . ../../.github/workflows/mobile.yml \
+            ':!src' ':!tests' ':!docs' ':!*.md' ':!index.ts' ':!scripts/*.ts' ':!.oxlintrc.json'
+          then native=false; else native=true; fi
+          echo "native=$native" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck, lint and unit tests
+        run: npm run check
+
+      - name: Bundle the JavaScript for Android and iOS
+        run: npx expo export --platform android --platform ios
+
+      # Never fails the job: it asks Expo's and React Native's servers what is current, so it can turn red without a change here
+      - name: Expo doctor (only a warning)
+        run: npx --yes expo-doctor@1.21.9 || echo "::warning title=expo-doctor::It found something, see the log of this step."
+
+  android:
+    name: Android release build
+    needs: check
+    if: needs.check.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      # No Gradle cache: it would be gigabytes, and the repository's cache space is shared with the web workflow
+      - name: Set up Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate the Android project
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build the release APK
+        working-directory: apps/mobile/android
+        run: >
+          ./gradlew app:assembleRelease --no-daemon --console=plain
+          -PreactNativeArchitectures=arm64-v8a
+          "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
+
+      - name: Check the APK
+        run: bash scripts/check-apk.sh android/app/build/outputs/apk/release/app-release.apk
+
+      # To install it on a test phone without the gigabytes of build tools. It is signed with the public debug key of Expo's template,
+      # so anybody can make an update for it: fine for a test phone, never for a store or for other people.
+      - name: Keep the APK for a week (debug key, only for testing)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: voice-poc-android-debug-key-${{ github.run_number }}
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 7
+          if-no-files-found: error
+
+  # Proves that the iPhone app compiles, for the simulator and without signing. Nothing about how it behaves on an iPhone.
+  # macos-26 is a standard runner, free for a public repository, and has the Xcode 26.4 or later that Expo SDK 58 needs.
+  ios:
+    name: iOS compiles
+    needs: check
+    if: needs.check.outputs.native == 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Show the versions
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i simulator
+          pod --version
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate the iOS project
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Install the pods
+        working-directory: apps/mobile/ios
+        run: pod install
+
+      # One architecture: arm64 is what iPhones have, and the simulators on today's Macs
+      - name: Compile for the simulator, without signing
+        working-directory: apps/mobile/ios
+        run: >
+          xcodebuild -workspace VoicePOC.xcworkspace -scheme VoicePOC -configuration Release
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath build -quiet
+          ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+
+      - name: Check the built app
+        working-directory: apps/mobile/ios/build/Build/Products/Release-iphonesimulator/VoicePOC.app
+        run: |
+          plist() { /usr/libexec/PlistBuddy -c "Print :$1" Info.plist; }
+          echo "$(plist CFBundleIdentifier), iOS $(plist MinimumOSVersion) or later, built with $(plist DTSDKName) and Xcode $(plist DTXcode)"
+          echo "Background modes: $(plist UIBackgroundModes | xargs)"
+          echo "Microphone text: $(plist NSMicrophoneUsageDescription)"
+          file VoicePOC
+          [ "$(plist UIBackgroundModes | xargs)" = 'Array { audio }' ]
+          [ -n "$(plist NSMicrophoneUsageDescription)" ]
+          test -s main.jsbundle
