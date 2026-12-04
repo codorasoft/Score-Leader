@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* Tailwind reads every file in the repo that git does not ignore. The mobile app (apps/) has its own
+   styling, and its class names must not end up in the web app's CSS. The same goes for the CI workflow,
+   whose "contents: read" would otherwise add a .contents class that nothing uses. */
+@source not "../apps";
+@source not "../.github";
+
 @theme {
   --color-team-red: #EF4444;
   --color-team-blue: #3B82F6;
