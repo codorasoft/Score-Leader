@@ -226,7 +226,7 @@ export class CaptureStats {
       startedAt: this.startedAt,
       takenAt: now,
       ended: this.endedAt !== null,
-      health: this.health(now),
+      health: this.healthAt(now),
       wallSeconds: (now.wall - this.startedAt.wall) / 1_000,
       monoSeconds: (now.mono - this.startedAt.mono) / 1_000,
       pausedSeconds: this.pausedMsAt(now) / 1_000,
@@ -253,7 +253,8 @@ export class CaptureStats {
     }
   }
 
-  private health(now: Moment): Health {
+  /** Cheap, for the screen. Everything else is in snapshot(). */
+  healthAt(now: Moment): Health {
     if (this.pausedSince) return 'paused'
     const quietMs = elapsedMs(this.lastCallback ?? this.startedAt, now)
     if (quietMs > STALLED_AFTER_MS) return 'stalled'

@@ -1,14 +1,8 @@
 import { PermissionsAndroid, Platform, type Permission } from 'react-native'
-import { AudioManager } from 'react-native-audio-api'
+import type { Access, Permissions } from './access.ts'
 
-/** `blocked`: the system will not show its question again, only the phone's settings can change it. */
-export type Access = 'granted' | 'askable' | 'blocked'
-
-export interface Permissions {
-  microphone: Access
-  /** Android 13+: without it the recording notification is not in the notification drawer. */
-  notifications: Access
-}
+/** iOS only. Loaded when it is needed: see LazyEngine. */
+const audioManager = async () => (await import('react-native-audio-api')).AudioManager
 
 const MICROPHONE: Permission = 'android.permission.RECORD_AUDIO'
 const NOTIFICATIONS: Permission = 'android.permission.POST_NOTIFICATIONS'
@@ -24,7 +18,7 @@ export async function readPermissions(): Promise<Permissions> {
       notifications: NEEDS_NOTIFICATION_PERMISSION ? await read(NOTIFICATIONS) : 'granted',
     }
   }
-  return { microphone: fromIos(await AudioManager.checkRecordingPermissions()), notifications: 'granted' }
+  return { microphone: fromIos(await (await audioManager()).checkRecordingPermissions()), notifications: 'granted' }
 }
 
 /** Shows the system's questions. Call it only from a button. */
@@ -35,17 +29,7 @@ export async function askPermissions(): Promise<Permissions> {
       microphone === 'granted' && NEEDS_NOTIFICATION_PERMISSION ? await askAndroid(NOTIFICATIONS) : null
     return { microphone, notifications: notifications ?? (await readPermissions()).notifications }
   }
-  return { microphone: fromIos(await AudioManager.requestRecordingPermissions()), notifications: 'granted' }
-}
-
-export function describeMissing({ microphone, notifications }: Permissions): string | null {
-  if (microphone === 'blocked') return 'The microphone is blocked. Allow it in the phone settings.'
-  if (microphone !== 'granted') return 'The microphone is not allowed yet.'
-  if (notifications === 'blocked') return 'Notifications are blocked. Allow them in the phone settings.'
-  if (notifications !== 'granted') {
-    return 'Notifications are not allowed yet. They are needed so that recording is always visible.'
-  }
-  return null
+  return { microphone: fromIos(await (await audioManager()).requestRecordingPermissions()), notifications: 'granted' }
 }
 
 async function askAndroid(permission: Permission): Promise<Access> {

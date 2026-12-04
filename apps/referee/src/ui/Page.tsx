@@ -19,7 +19,7 @@ export function Scroll({ children }: { children: ReactNode }) {
 }
 
 /** The height of Android's three-button bar, the tallest there is. The app draws behind it. */
-const BOTTOM_SPACE = Platform.OS === 'android' ? 48 : 0
+export const BOTTOM_SPACE = Platform.OS === 'android' ? 48 : 0
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: COLORS.page, paddingTop: Platform.OS === 'android' ? Constants.statusBarHeight : 0 },

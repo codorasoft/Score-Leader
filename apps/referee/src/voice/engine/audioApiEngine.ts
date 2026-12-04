@@ -12,6 +12,15 @@ import type { CaptureEngine, EngineHandlers } from './types.ts'
 const SAMPLE_RATE = 16_000
 const FRAMES_PER_CALLBACK = 1_600
 
+/** Android's recording notification, in the language of the app. */
+export interface NotificationText {
+  title: string
+  text: string
+  pause: string
+  resume: string
+  stop: string
+}
+
 /**
  * react-native-audio-api. File output is never enabled, so the library writes no audio to disk:
  * its recorder hands PCM buffers to JS and nothing else.
@@ -20,6 +29,11 @@ export class AudioApiEngine implements CaptureEngine {
   readonly name = 'react-native-audio-api'
   private recorder: AudioRecorder | null = null
   private subscriptions: AudioEventSubscription[] = []
+  private readonly notification: () => NotificationText
+
+  constructor(notification: () => NotificationText) {
+    this.notification = notification
+  }
 
   async start(handlers: EngineHandlers): Promise<void> {
     const recorder = (this.recorder ??= new AudioRecorder())
@@ -107,7 +121,12 @@ export class AudioApiEngine implements CaptureEngine {
     const ready = recorder.onAudioReady(
       { sampleRate: SAMPLE_RATE, bufferLength: FRAMES_PER_CALLBACK, channelCount: 1 },
       ({ buffer }) => {
-        handlers.onAudio({ samples: buffer.getChannelData(0), sampleRate: buffer.sampleRate })
+        // The library calls this from outside: an error that got out of here would close the app
+        try {
+          handlers.onAudio({ samples: buffer.getChannelData(0), sampleRate: buffer.sampleRate })
+        } catch (error) {
+          handlers.onEvent({ type: 'error', message: `reading a buffer: ${messageOf(error)}` })
+        }
       },
     )
     if (ready.status === 'error') throw new Error(ready.message)
@@ -138,9 +157,13 @@ export class AudioApiEngine implements CaptureEngine {
 
   /** Starts the microphone foreground service too, so it has to happen before the recorder opens. */
   private async showNotification(): Promise<void> {
+    const { title, text, pause, resume, stop } = this.notification()
     await RecordingNotificationManager.show({
-      title: 'Voice POC is using the microphone',
-      contentText: 'Audio is measured, not saved or sent. Tap to open.',
+      title,
+      contentText: text,
+      pauseActionTitle: pause,
+      resumeActionTitle: resume,
+      stopActionTitle: stop,
       showStopAction: true,
       usesChronometer: true,
       dismissible: false,

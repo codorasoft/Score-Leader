@@ -1,8 +1,9 @@
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { BackHandler, StatusBar, StyleSheet, Text, View } from 'react-native'
 import { LocalizationContext, type Localization } from './i18n/context.ts'
-import { translate, type Language } from './i18n/translate.ts'
+import { savedLanguage, translate, type Language } from './i18n/translate.ts'
 import type { Account, Settings } from './ports.ts'
+import { ListeningBar } from './screens/ListeningBar.tsx'
 import { LeaguesScreen, MatchesScreen, SignInScreen } from './screens/ListScreens.tsx'
 import { MatchScreen } from './screens/MatchScreen.tsx'
 import { openServices, type Services } from './services.ts'
@@ -56,7 +57,7 @@ function remember(settings: Settings, values: Record<string, string | null>): vo
 
 function Main({ services }: { services: Services }) {
   const { settings, auth } = services
-  const [language, setLanguage] = useState<Language>(() => settings.get('language') === 'en' ? 'en' : 'ar')
+  const [language, setLanguage] = useState<Language>(() => savedLanguage(settings))
   const [account, setAccount] = useState<Account | null>(() => auth.current())
   // Saved, so that an app the phone has killed opens on the match that is being played.
   const [place, setPlace] = useState<Place>(() => ({ leagueId: settings.get('leagueId'), matchId: settings.get('matchId') }))
@@ -122,6 +123,7 @@ function Main({ services }: { services: Services }) {
         </View>
         <Text style={styles.demo}>{t('app.demo')}</Text>
         {screen()}
+        <ListeningBar listening={services.listening} />
       </Page>
     </LocalizationContext>
   )

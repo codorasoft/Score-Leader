@@ -2,19 +2,29 @@ import type { AudioChunk, CaptureEngine, EngineEvent } from '../engine/types.ts'
 
 export type Phase = 'idle' | 'starting' | 'recording' | 'stopping'
 
+/** What has to be allowed first. `_blocked`: the system does not ask any more, only the phone's settings help. */
+export type Missing = 'microphone' | 'microphone_blocked' | 'notifications' | 'notifications_blocked'
+
+/** Codes, because the screen says them in two languages. */
+export interface Problem {
+  code: Missing | 'permission_check_failed' | 'not_on_screen' | 'start_failed' | 'stop_failed' | 'still_on' | 'recorder_stopped'
+  /** What the system said, for the log. */
+  detail?: string
+}
+
 export interface SessionState {
   phase: Phase
   /** Paused from the Android notification. The microphone is still held. */
   paused: boolean
   /** The system took the audio session (a call, the assistant, another app). */
   interrupted: boolean
-  problem: string | null
+  problem: Problem | null
 }
 
 export interface SessionDeps {
   engine: CaptureEngine
-  /** Null when everything is allowed, otherwise why not. Never shows a dialog. */
-  missingPermission: () => Promise<string | null>
+  /** Null when everything is allowed. Never shows a dialog. */
+  missingPermission: () => Promise<Missing | null>
   isAppInBackground: () => boolean
   onAudio: (chunk: AudioChunk) => void
   onEngineEvent: (event: EngineEvent) => void
@@ -76,25 +86,28 @@ export class VoiceSession {
     return this.stopping
   }
 
+  /** The person has read it. One that says the microphone is still on stays. */
+  dismissProblem(): void {
+    if (this.state.phase === 'idle' && this.state.problem) this.setState(IDLE)
+  }
+
   /** Back on screen: the system may have taken a permission away without ending the app. */
   async recheckPermission(): Promise<void> {
     if (this.state.phase !== 'recording') return
     const missing = await this.deps.missingPermission()
     if (missing && this.state.phase === 'recording') {
       await this.stop('permission taken away')
-      this.report(missing)
+      this.report({ code: missing })
     }
   }
 
   private async runStart(generation: number): Promise<void> {
-    let problem: string | null
+    let problem: Problem | null
     try {
-      problem = await this.deps.missingPermission()
-      if (!problem && this.deps.isAppInBackground()) {
-        problem = 'Open the app and press Start while it is on screen.'
-      }
+      const missing = await this.deps.missingPermission()
+      problem = missing ? { code: missing } : this.deps.isAppInBackground() ? { code: 'not_on_screen' } : null
     } catch (error) {
-      problem = `Could not check the permissions: ${messageOf(error)}`
+      problem = { code: 'permission_check_failed', detail: messageOf(error) }
     }
     // Stopped while the permission check ran: the microphone was never touched.
     if (problem || this.state.phase !== 'starting') {
@@ -114,9 +127,8 @@ export class VoiceSession {
         },
       })
     } catch (error) {
-      const failure = `Could not start: ${messageOf(error)}`
       // Stopped meanwhile: runStop() is waiting for this and finishes the job.
-      if (this.state.phase === 'starting') this.settle('start failed', failure)
+      if (this.state.phase === 'starting') this.settle('start failed', { code: 'start_failed', detail: messageOf(error) })
       return
     }
     // Stopped while the microphone was opening: runStop() is waiting for this and closes it.
@@ -129,22 +141,22 @@ export class VoiceSession {
       this.setState(IDLE)
       return
     }
-    let failure: string | null = null
+    let failure: Problem | null = null
     try {
       await this.deps.engine.stop()
     } catch (error) {
-      failure = `Stopping reported a problem: ${messageOf(error)}`
+      failure = { code: 'stop_failed', detail: messageOf(error) }
     }
     this.settle(reason, failure)
   }
 
   /** Back to idle, but only if the native recorder really let go of the microphone. */
-  private settle(reason: string, failure: string | null): void {
+  private settle(reason: string, failure: Problem | null): void {
     if (failure && this.deps.engine.isHoldingMicrophone()) {
       this.setState({
         ...this.state,
         phase: 'recording',
-        problem: `${failure}. THE MICROPHONE IS STILL ON: press Stop again or close the app.`,
+        problem: { ...failure, code: 'still_on' },
       })
       return
     }
@@ -163,11 +175,11 @@ export class VoiceSession {
       else this.setState({ ...this.state, paused: event.action === 'pause' })
     } else if (event.type === 'error' && this.state.phase === 'recording' && !this.deps.engine.isHoldingMicrophone()) {
       // The recorder gave up by itself. Clean up, so the notification and the screen do not go on saying "recording".
-      void this.stop('recorder error').then(() => this.report(`The recorder stopped by itself: ${event.message}`))
+      void this.stop('recorder error').then(() => this.report({ code: 'recorder_stopped', detail: event.message }))
     }
   }
 
-  private report(problem: string): void {
+  private report(problem: Problem): void {
     if (this.state.phase === 'idle') this.setState({ ...this.state, problem })
   }
 

@@ -18,6 +18,9 @@ export interface ReportInput {
   previous: string | null
 }
 
+/** scripts/adbOutput.ts looks for it. */
+export const REPORT_TITLE = 'Microphone measurements (text only, contains no audio)'
+
 const STILL_RUNNING = '(STILL RUNNING)'
 
 /** A saved report of a session that never got to its end: the app was killed, or closed while recording. */
@@ -37,7 +40,7 @@ export function seconds(ms: number): string {
 
 /**
  * What one stretch of time showed, in words. It describes; it does not say whether that is good
- * enough. Judging a run is the tester's job, with the criteria in docs/device-test-plan.md.
+ * enough. Judging a run is the tester's job, with the criteria in docs/voice-experiments.md.
  */
 export function describeSegment(segment: Segment): string {
   const activeSeconds = Math.max(0, segment.durationMs - segment.pausedMs) / 1_000
@@ -73,7 +76,7 @@ export function describeGap(gap: Gap): string {
 export function buildReport(input: ReportInput): string {
   const { appInfo, processStartedAtWall, stats, battery, log, logDropped, previous } = input
   const lines = [
-    'Voice POC diagnostics (text only, contains no audio)',
+    REPORT_TITLE,
     ...appInfo,
     `App process started ${new Date(processStartedAtWall).toISOString()} (later than the test began = the app was killed)`,
     '',
