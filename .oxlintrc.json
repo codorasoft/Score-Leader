@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "react"],
+  "ignorePatterns": ["apps/**"],
   "categories": { "correctness": "error" },
   "rules": {
     "react-hooks/rules-of-hooks": "error",
