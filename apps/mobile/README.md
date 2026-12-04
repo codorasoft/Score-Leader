@@ -3,31 +3,39 @@
 A throwaway app with one question: can a coach press Start, lock the phone, and have an Expo app go on
 receiving microphone audio for a whole match?
 
-**Not tested on any device yet.** Nothing here shows that listening survives a locked screen. The app exists so
-that somebody with a phone can find out, and the results table in the test plan is still empty.
+**First answer, from one phone:** on a Samsung Galaxy A23 (Android 14) the release build received all the audio behind the locked
+screen, in one run of 2 hours. That was on 2026-12-04, with nothing going on: no call, no Bluetooth, no battery saver. **The
+question is still open.** The [test plan](docs/device-test-plan.md#results) asks for more runs, more phones and an iPhone, and most of its tests are
+not run. The release build was also used on an Android 16 emulator. The iPhone app has never been compiled.
 
 - [docs/findings.md](docs/findings.md): the two audio libraries compared, what is known and unknown, and whether
   Kotlin or Swift is needed.
-- [docs/device-test-plan.md](docs/device-test-plan.md): how to build it, what to test, what counts as a pass.
+- [docs/device-test-plan.md](docs/device-test-plan.md): how to build and install it, what to test, what counts as a pass, and what
+  a phone and an emulator showed.
 
 ## What it does
 
 One screen. Ask for permission, Start, Stop, and a banner that always shows the microphone state. On Android a
 notification stays up while the microphone is on. While it runs, the app measures the audio it receives: callbacks,
-gaps, levels, total seconds, JS timers, app states, interruptions and routes. "Share diagnostics" hands that over as
+gaps, levels, total seconds, JS timers, app states, interruptions, routes and the battery. "Share diagnostics" hands that over as
 text through the phone's share sheet.
 
 - Nothing starts by itself, and closing the screen or swiping the app away is meant to stop it.
 - No audio is stored. File output in the library is never switched on; samples are measured and dropped.
-- The app's own code makes no network calls. A development build does talk to Metro on your computer, so the generated Android project keeps
-  the `INTERNET` permission. A real app would be checked again for what its release build may do.
-- The diagnostics are in memory only, so a killed app has none. "App process started" in the report shows a restart.
+- The app's own code makes no network calls. On Android the release build does not even have the `INTERNET` permission
+  (`plugins/releaseWithoutInternet.js`), so the system refuses any connection. A development build has it, because it loads its
+  code from Metro on your computer. iOS has no such permission to leave out.
+- The report, text only, is saved in the app's private folder at every change of app state and at least every 30 seconds while audio arrives: two
+  files that take turns, replaced each time. If the phone kills the app, the next start offers what was saved. The
+  files disappear with the app and are not in Android backups.
+- The finished report is also printed to the phone's system log, where the test script reads it over adb.
 - No Supabase, no match events, no speech recognition, nothing shared with the web app.
 
 ## Versions
 
 Expo SDK 58, React Native 0.88.1, React 19.3.0, react-native-audio-api 1.0.2, TypeScript 6.0. On 2026-12-04 these were the
-current stable Expo SDK with the versions it asks for, and the newest release of the audio library (TypeScript 7 exists, SDK 58's template uses 6). SDK 58 needs Android 7+ or iOS 16.4+, and
+current stable Expo SDK with the versions it asks for, and the newest release of the audio library (TypeScript 7 exists, SDK 58's template uses 6). `expo-battery` and `expo-file-system` are
+the SDK's own. Expo already brought the second one along; the first adds two small native readers and no permission. SDK 58 needs Android 7+ or iOS 16.4+, and
 Xcode 26.4+ ([table](https://docs.expo.dev/versions/latest/)).
 
 It does not run in Expo Go: react-native-audio-api has native code.
@@ -40,6 +48,7 @@ This folder is its own npm project. It is not a workspace of the web app, and co
 npm ci
 npm run check     # typecheck, lint and unit tests
 npm start         # Metro, for an installed development build
+npm run test:locked -- --minutes 15   # the locked-screen test, with an Android phone connected
 ```
 
 `android/` and `ios/` are generated (`npx expo prebuild`) and not committed. The settings are in `app.json`.
@@ -56,6 +65,9 @@ Relative imports have their `.ts` ending so that Node can run the same files as 
 | `src/engine/types.ts` | The small interface an audio library has to fit. |
 | `src/engine/audioApiEngine.ts` | The only file that records. |
 | `src/permissions.ts` | Microphone and notification permission. |
+| `src/phone.ts` | Reads the battery; reads and writes the saved report. The only file that touches the disk. |
+| `plugins/releaseWithoutInternet.js` | Takes `INTERNET` out of the Android release build when `android/` is generated. |
+| `scripts/locked-screen-test.ts` | The locked-screen test over adb, for a phone or an emulator. |
 | `src/voiceTest.ts`, `src/VoiceSessionScreen.tsx` | Puts it together and shows it. |
 
 ## Decisions somebody has to make

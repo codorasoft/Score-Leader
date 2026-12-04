@@ -1,11 +1,14 @@
 # Findings: continuous microphone capture with Expo
 
-Read on 2026-12-04 from the published packages and official documentation. **Nothing was run on a device.**
-Each claim is marked:
+Read on 2026-12-04 from the published packages and official documentation. Later the same day the Android release build was used on an
+emulator and, for two runs, on one phone. Nothing was run on an iPhone. Each claim is marked:
 
 - **Fact**: read in the source or documentation named beside it.
 - **Inference**: follows from facts, but nobody has seen it happen.
-- **Unknown**: only a phone can answer it.
+- **Emulator**: seen with the release build on an Android 16 emulator (Google's image, x86_64). It shows what plain Android does. It cannot show what a phone
+  maker changed, real power saving, real audio hardware or Bluetooth. The numbers are in the [test plan](device-test-plan.md#what-the-emulator-showed).
+- **Phone**: seen with the same release build on one Samsung Galaxy A23 (Android 14, One UI 6.1). One phone is not "Samsung", and not "Android".
+- **Unknown**: only a phone can answer it, or more phones.
 
 Paths starting with `RNAA` are in `node_modules/react-native-audio-api` (1.0.2), `EA` in the npm package `expo-audio` (58.0.12, not
 installed here), `RN` in `node_modules/react-native` (0.88.1).
@@ -14,6 +17,9 @@ installed here), `RN` in `node_modules/react-native` (0.88.1).
 
 Use **react-native-audio-api**. From reading its source, it has every native piece this test needs: PCM buffers without a file, an
 Android microphone foreground service with a notification, the iOS background mode, interruption and route events.
+
+**On one Android phone it did the job:** 2 hours behind the locked screen, all the audio in JS, no gap. See the [results](device-test-plan.md#results).
+That is one quiet run. Calls, Bluetooth, battery saver, other phones and everything on an iPhone are open.
 
 **No Kotlin or Swift of our own is needed to run the experiment.** Whether some is needed for the product is **unknown**, and it depends on
 the device results. The most likely reasons are listed [below](#are-kotlin-or-swift-modules-needed).
@@ -62,11 +68,15 @@ measured. The interface in `src/engine/types.ts` is there in case this changes.
 - **Fact.** In Android's own source the capture thread holds a wake lock (`RecordThread::threadLoop` in AudioFlinger `Threads.cpp`, android16-release), and
   Doze does not disable wake locks of an app that runs a foreground service (`setWakeLockDisabledStateLocked` in `PowerManagerService.java`). The public
   [Doze page](https://developer.android.com/training/monitoring-device-state/doze-standby) only says that wake locks are ignored.
-  **Inference:** the CPU stays awake while the microphone records. **Unknown:** what Samsung, Xiaomi, Huawei and others changed.
+  **Emulator:** `dumpsys power` shows the wake lock `AudioIn` held in the app's name for as long as the microphone is open, also in forced Doze.
+  **Phone:** the same wake lock, and the two clocks stayed together for 2 hours, so the CPU did not sleep. The phone went into deep Doze by itself, and the audio went on.
+  **Unknown:** what other phone makers changed, and what Samsung does on other models or after days of use.
 - **Fact. JS timers stop.** React Native pauses `setTimeout` and `setInterval` when the activity pauses, unless a headless JS task is running
   (RN `JavaTimerManager.kt`, `onHostPause`). So "JS timer ran 0 times" in the background is expected on Android and is not a failure of the audio.
+  **Emulator:** exactly that, 0 times in every stretch of background, behind the lock screen and under the share sheet alike.
+  **Phone:** 0 of 7421 times.
 - **Fact.** Audio callbacks do not use those timers. They are queued on the JS thread directly (RNAA `AudioEventHandlerRegistry.cpp`, `invokeAsync`).
-  **Inference:** they can arrive while timers are stopped. **Unknown:** whether they do, for how long, and how evenly.
+  **Emulator:** they arrive while timers are stopped and the phone is locked. **Phone:** the same, 600 of them in every minute for 2 hours, never more than 0.1 s apart.
 - **Fact.** If the service fails to start, the library writes that to logcat only. JS can ask whether the notification is up, not whether the service is.
 
 ### iOS
@@ -91,7 +101,7 @@ measured. The interface in `src/engine/types.ts` is there in case this changes.
 | Callbacks arrive but are ALL ZEROS | The microphone is open and the system is muting it. Android does this for calls, for another recording app, and without a foreground service |
 | No callbacks and no timers, then both | JS did not run at all: suspended or frozen |
 | Wall clock far ahead of the monotonic clock (Android) | The CPU slept. `performance.now()` is `steady_clock` (RN `ReactCommon/react/timing/primitives.h`), which does not advance in deep sleep |
-| "App process started" later than the test | The app was killed, and the measurements with it |
+| "App process started" later than the test, or the app says that the last session ended without Stop | The app was killed. The numbers saved until then are at the end of the report. `adb shell dumpsys activity exit-info com.example.voicepoc` gives Android's reason |
 
 A lost callback cannot be found from the library's own timestamps: `when` is the number of frames handed out so far, not a capture time (RNAA
 `AudioRecorderCallback.cpp`, `framesEmitted_`). That is why the app compares total audio with the clock.
@@ -117,12 +127,14 @@ Not exposed to JS by the library, and not found in its source:
 - **A failed restart on iOS.** When the audio hardware changes and the engine cannot restart, a recorder-only app gets a line in the device log and no JS
   event (RNAA `AudioEngine.mm`, `resumeAfterRebuild` and `notifyOutputRecoveryFailed`, which only tells players). The app notices because audio stops arriving.
 - **Permission taken away while recording.** Android ends the app's process
-  ([Android](https://developer.android.com/training/permissions/requesting#app-process-terminates)), so there is no event and the diagnostics are gone.
+  ([Android](https://developer.android.com/training/permissions/requesting#app-process-terminates)), so there is no event. **Emulator:** the process was gone at once with the
+  reason "permissions revoked", notification and microphone indicator too, and the saved report was there at the next start.
   **Inference:** iOS does the same when the switch in Settings is changed. The app also checks again whenever it comes back to the front.
 
 ## Routes and Bluetooth
 
-- The log shows the kind of the current input after every route change. On Android the library names the device only while recording.
+- The log shows the kind of the current input after every route change, every input that could be used, and the outputs: the one in use on iOS, all connected ones on
+  Android, where the library does not say which is in use. On Android the library names the input only while recording.
   Names of devices are left out of the report on purpose, because a headset is often named after its owner.
 - **Fact.** A Bluetooth headset has two modes. A2DP is good stereo sound, output only
   ([Apple](https://developer.apple.com/documentation/avfaudio/avaudiosession/categoryoptions-swift.struct/allowbluetootha2dp)). HFP is the call mode with a
@@ -130,6 +142,10 @@ Not exposed to JS by the library, and not found in its source:
 - **Fact.** On Android the library picks a connected USB, wired or Bluetooth headset by itself, Bluetooth last, and moves a running recording to one that connects
   later (RNAA `AudioInputRouter.kt`, `automaticInputTypes`). There is no switch to turn this off; the app could choose the built-in microphone with `setInputDevice()`.
 - **Fact.** On iOS `allowBluetoothHFP` makes the headset's microphone available, and the system chooses. Without that option the phone's own microphone is used.
+- **Fact.** That list does not have Bluetooth LE Audio headsets (`TYPE_BLE_HEADSET`). With one connected, the library leaves the choice to Android.
+- **Fact.** The report does not have the sample rate of the hardware or the state of the Bluetooth link. `dumpsys audio` has the first, and the script saves it. The library
+  writes the second to the system log (`BluetoothScoLink`): "did not come up in time" means that recording went on with another microphone.
+- **Unknown.** All of this comes from reading source. An emulator has no Bluetooth headset.
 - **Inference.** For a coach with earphones in, this is the wrong default: the phone's music drops to call quality. Worth deciding once there are results.
 
 ## Known trouble upstream
@@ -140,7 +156,8 @@ Not exposed to JS by the library, and not found in its source:
 - [Issue 1209](https://github.com/software-mansion/react-native-audio-api/issues/1209), open: on iOS a Bluetooth change behind the lock screen can end capture without telling JS.
 - [Issue 1299](https://github.com/software-mansion/react-native-audio-api/issues/1299), closed: up to 0.14% of the audio was lost while resampling, with nothing to see in JS.
   Version 1.0 resamples with other code. The audio total would show it if it were still there.
-- The pause button in the Android notification cannot be removed, so the app has a "paused" state.
+- The pause button in the Android notification cannot be removed, so the app has a "paused" state. While paused the notification still says that the app is using the microphone. **Emulator:** Android
+  does not count it as using the microphone then.
 - The first native build downloads the library's codec binaries from its GitHub releases (RNAA `scripts/download-prebuilt-binaries.sh`). FFmpeg is off by default and stays off.
 
 ## Are Kotlin or Swift modules needed?
@@ -158,6 +175,8 @@ and its config plugin.
 | The app has to know that it is muted, not guess | Zeros that cannot be told from a really silent room, or wrong alarms | A small Kotlin module around `AudioRecordingCallback`, or upstream issue 1388 |
 | Work without a screen: timers, retries, uploads | Already known from source: JS timers stop on Android behind the lock screen | Drive the work from audio callbacks, use a headless task, or go native |
 | Speech recognition on the phone during the match | Not part of this test | Very likely a native library. A separate decision |
+
+**So far:** on one Android phone none of these gaps showed in 2 quiet hours, so nothing calls for native code yet.
 
 **Inference:** if the locked-screen tests pass, the first version can stay in TypeScript, and Android's `isClientSilenced` is the first native addition worth having.
 If they fail, the second column says which side to build natively. Writing both modules now would be work without evidence.
