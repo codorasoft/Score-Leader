@@ -1,15 +1,32 @@
 name: Referee app
 
-# Only for apps/referee, apart from the website's ci.yml: another workflow, another cache, no shared steps.
+# For apps/referee, apart from the website's ci.yml: another workflow, another cache, no shared steps.
 #
 # Do not make a job of this workflow a required check as it is. With the path filters below GitHub does not start it for
 # other pull requests, and a required check that never starts stays "Expected", which blocks the merge of every web change.
 on:
   pull_request:
-    paths: ['apps/referee/**', '.github/workflows/referee.yml']
+    paths: &paths
+      - 'apps/referee/**'
+      - '.github/workflows/referee.yml'
+      # The web app's rules, words and voice commands that this app's tests load and compare with (tests/webRules.ts, webParity.check.ts
+      # and voiceScore.check.ts), and what those files import. A change there can make the two apps disagree, so the quick job runs;
+      # the native builds don't. A test that loads another web file needs its path here.
+      - 'src/utils/pitchOps.ts'
+      - 'src/utils/matchEdit.ts'
+      - 'src/utils/matchRotation.ts'
+      - 'src/utils/shuffle.ts'
+      - 'src/utils/homeStatus.ts'
+      - 'src/utils/matchClock.ts'
+      - 'src/lib/outboxOverlay.ts'
+      - 'src/lib/teamColors.ts'
+      - 'src/locales/*.json'
+      - 'supabase/functions/_shared/voiceCommand.ts'
+      - 'supabase/functions/_shared/voiceLocal.ts'
+      - 'supabase/functions/_shared/voiceNames.ts'
   push:
     branches: [main]
-    paths: ['apps/referee/**', '.github/workflows/referee.yml']
+    paths: *paths
   workflow_dispatch:
 
 # Read-only token; no secrets, no signing keys, nothing is published
@@ -55,13 +72,21 @@ jobs:
           cache-dependency-path: apps/referee/package-lock.json
 
       # The native builds take about ten minutes each. The app's own code is all TypeScript, so a pull request that only touches
-      # that code, its tests or the documents cannot break them. Anything else, files nobody has thought of included, counts.
-      - name: Does the pull request change the native projects?
+      # that code, its tests or the documents cannot break them. Anything else in this folder, files nobody has thought of included, counts.
+      # On main everything in this folder counts. A change of the web app alone never does.
+      - name: Are the native builds needed?
         id: changes
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- . ../../.github/workflows/referee.yml \
-            ':!src' ':!tests' ':!docs' ':!*.md' ':!index.ts' ':!scripts/*.ts' ':!.oxlintrc.json'
-          then native=false; else native=true; fi
+          native=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            if git diff --quiet HEAD^1 HEAD -- . ../../.github/workflows/referee.yml               ':!src' ':!tests' ':!docs' ':!*.md' ':!index.ts' ':!scripts/*.ts' ':!.oxlintrc.json'
+            then native=false; fi
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            if git fetch --quiet --depth=1 origin "$BEFORE" && git diff --quiet "$BEFORE" HEAD -- . ../../.github/workflows/referee.yml
+            then native=false; fi
+          fi
           echo "native=$native" | tee -a "$GITHUB_OUTPUT"
 
       # Only this folder's packages. The web app's are not there, so a missing one can't be found in the folder above.
