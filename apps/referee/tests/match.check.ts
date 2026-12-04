@@ -18,26 +18,28 @@ function started() {
 describe('score', () => {
   it('is the goals that count, for the team they count for', () => {
     const { match } = started()
-    match.record(goal('g1', 'green', 'g2'))
-    match.record(goal('b1', 'blue'))
-    match.record(ownGoal('b2', 'green'))
+    match.record(goal('g1', 'g2'))
+    match.record(goal('b1'))
+    match.record(ownGoal('b2'))
     assert.deepEqual(match.getState().score, { green: 2, blue: 1 })
   })
 
   it('does not move with a player who is swapped afterwards', () => {
     const { match } = started()
-    match.record(goal('g1', 'green'))
-    match.record(swap(['g1', 'green'], ['b1', 'blue']))
-    match.record(goal('g1', 'blue'))
+    match.record(goal('g1'))
+    match.record(swap('g1', 'green', 'b1', 'blue'))
+    match.record(goal('g1'))
     assert.deepEqual(match.getState().score, { green: 1, blue: 1 })
+    match.record(ownGoal('g1'))
+    assert.deepEqual(match.getState().score, { green: 2, blue: 1 })
   })
 
   it('is the same when the commands are replayed, twice over or with a repeat in between', () => {
     const { match, commands, last } = started()
-    match.record(goal('g1', 'green', 'g2'))
-    match.record(goal('b1', 'blue'))
+    match.record(goal('g1', 'g2'))
+    match.record(goal('b1'))
     match.record(undo(last()))
-    match.record(swap(['g2', 'green'], ['y1', 'yellow']))
+    match.record(swap('g2', 'green', 'y1', 'yellow'))
     const all = commands()
     assert.deepEqual(replay(SETUP, all), match.getState())
     assert.deepEqual(replay(SETUP, [...all, ...all]), match.getState())
@@ -45,10 +47,18 @@ describe('score', () => {
   })
 })
 
+it('does not count a goal that needs a swap the server refused', () => {
+  const { match, commands } = started()
+  match.record(swap('y1', 'yellow', 'b1', 'blue'))
+  match.record(goal('y1'))
+  assert.equal(match.getState().score.blue, 1)
+  assert.deepEqual(replay(SETUP, commands().filter((command) => command.type !== 'swap')).score, { green: 0, blue: 0 })
+})
+
 describe('undo', () => {
   it('takes a goal back together with its assist', () => {
     const { match, last } = started()
-    match.record(goal('g1', 'green', 'g2'))
+    match.record(goal('g1', 'g2'))
     assert.equal(match.record(undo(last())), null)
     const { score, events } = match.getState()
     assert.deepEqual(score, { green: 0, blue: 0 })
@@ -58,9 +68,9 @@ describe('undo', () => {
 
   it('takes back the last event first, then the one before it', () => {
     const { match, last } = started()
-    match.record(goal('g1', 'green'))
+    match.record(goal('g1'))
     const first = last()
-    match.record(goal('b1', 'blue'))
+    match.record(goal('b1'))
     assert.equal(match.record(undo(first)), 'nothing_to_undo')
     match.record(undo(last()))
     assert.equal(last(), first)
@@ -70,8 +80,8 @@ describe('undo', () => {
 
   it('does not take back a second event when Yes is tapped twice', () => {
     const { match, last } = started()
-    match.record(goal('g1', 'green'))
-    match.record(goal('g2', 'green'))
+    match.record(goal('g1'))
+    match.record(goal('g2'))
     const confirmed = undo(last())
     assert.equal(match.record(confirmed), null)
     assert.equal(match.record(confirmed), 'nothing_to_undo')
@@ -80,10 +90,31 @@ describe('undo', () => {
 
   it('moves swapped players back', () => {
     const { match, last } = started()
-    match.record(swap(['g1', 'green'], ['b1', 'blue']))
+    match.record(swap('g1', 'green', 'b1', 'blue'))
     assert.equal(match.getState().lineup.g1, 'blue')
     match.record(undo(last()))
     assert.deepEqual(match.getState().lineup, SETUP.lineup)
+  })
+
+  it('of an earlier event, which the server allows, leaves the goals since then where they counted', () => {
+    const { match, commands } = started()
+    match.record(swap('g1', 'green', 'b1', 'blue'))
+    match.record(goal('g1'))
+    const [, first] = commands()
+    const [last] = commands().slice(-1)
+    assert.ok(first && last)
+    const state = replay(SETUP, [...commands(), { ...last, ...undo(first.commandId), commandId: 'x', seq: 4 }])
+    assert.deepEqual(state.score, { green: 0, blue: 1 })
+    assert.deepEqual(state.lineup, SETUP.lineup)
+  })
+
+  it('of a swap waits for the later swap of the same player', () => {
+    const { match, commands } = started()
+    match.record(swap('g1', 'green', 'b1', 'blue'))
+    match.record(swap('g1', 'blue', 'y1', 'yellow'))
+    const [, first] = commands()
+    assert.ok(first)
+    assert.deepEqual(replay(SETUP, [...commands(), { ...first, ...undo(first.commandId), commandId: 'x', seq: 4 }]), match.getState())
   })
 
   it('never touches the clock', () => {
@@ -95,7 +126,7 @@ describe('undo', () => {
 
   it('of a command that is not there changes nothing', () => {
     const { match, commands } = started()
-    match.record(goal('g1', 'green'))
+    match.record(goal('g1'))
     const [first] = commands()
     assert.ok(first)
     const orphan = { ...first, ...undo('refused-by-the-server'), commandId: 'x', seq: 9 }
@@ -109,14 +140,12 @@ describe('what can be recorded', () => {
     const before = commands().length
     const cases: [Action, string][] = [
       [START, 'already_running'],
-      [goal('y1', 'yellow'), 'wrong_player'],
-      [goal('nobody', 'green'), 'wrong_player'],
-      [goal('g1', 'blue'), 'wrong_team'],
-      [ownGoal('g1', 'green'), 'wrong_team'],
-      [goal('g1', 'green', 'g1'), 'wrong_assist'],
-      [goal('g1', 'green', 'y1'), 'wrong_assist'],
-      [swap(['g1', 'green'], ['g2', 'green']), 'same_team'],
-      [swap(['g1', 'blue'], ['b1', 'blue']), 'wrong_team'],
+      [goal('y1'), 'player_not_playing'],
+      [goal('nobody'), 'player_not_playing'],
+      [goal('g1', 'g1'), 'assist_not_possible'],
+      [goal('g1', 'b1'), 'assist_not_possible'],
+      [swap('g1', 'green', 'g2', 'green'), 'swap_outdated'],
+      [swap('g1', 'blue', 'b1', 'blue'), 'swap_outdated'],
       [undo('nothing'), 'nothing_to_undo'],
     ]
     for (const [action, reason] of cases) assert.equal(match.record(action), reason)
@@ -125,22 +154,22 @@ describe('what can be recorded', () => {
 
   it('takes goals and cards only once the clock has started, and also while it is paused', () => {
     const match = openMatch(openSql(), new FakeTime())
-    const card: Action = { type: 'card', payload: { playerId: 'g1', teamId: 'green', card: 'red', suspensionMinutes: 2 } }
-    assert.equal(match.record(goal('g1', 'green')), 'clock_not_started')
-    assert.equal(match.record(card), 'clock_not_started')
-    assert.equal(match.record(PAUSE), 'not_running')
+    const card: Action = { type: 'card', payload: { playerId: 'g1', card: 'red', suspensionMinutes: 2 } }
+    assert.equal(match.record(goal('g1')), 'clock_not_running')
+    assert.equal(match.record(card), 'clock_not_running')
+    assert.equal(match.record(PAUSE), 'clock_not_running')
     match.record(START)
     match.record(PAUSE)
-    assert.equal(match.record(goal('g1', 'green')), null)
+    assert.equal(match.record(goal('g1')), null)
     assert.equal(match.record(card), null)
   })
 
   it('leaves cards and swaps to leagues that have them', () => {
     const { match } = started()
     const setup = { ...SETUP, features: { cards: false, swaps: false } }
-    const card: Action = { type: 'card', payload: { playerId: 'g1', teamId: 'green', card: 'yellow', suspensionMinutes: null } }
+    const card: Action = { type: 'card', payload: { playerId: 'g1', card: 'yellow' } }
     assert.equal(refusal(setup, match.getState(), card), 'feature_off')
-    assert.equal(refusal(setup, match.getState(), swap(['g1', 'green'], ['b1', 'blue'])), 'feature_off')
+    assert.equal(refusal(setup, match.getState(), swap('g1', 'green', 'b1', 'blue')), 'feature_off')
   })
 
   it('records one goal for a double tap, at the time of the first tap', () => {
@@ -148,8 +177,8 @@ describe('what can be recorded', () => {
     time.pass(61)
     const tapped = match.moment()
     time.pass(9)
-    match.record(goal('g1', 'green'), tapped)
-    match.record(goal('g1', 'green'), tapped)
+    match.record(goal('g1'), tapped)
+    match.record(goal('g1'), tapped)
     assert.equal(match.getState().score.green, 1)
     assert.deepEqual(commands().map((command) => [command.type, command.seq, command.clock.elapsedSeconds]),
       [['clock_start', 1, 0], ['goal', 2, 61]])

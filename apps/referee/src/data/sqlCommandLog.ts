@@ -7,7 +7,7 @@ interface Row {
   reason: string | null
 }
 
-const COMMANDS = 'SELECT body, result, reason FROM commands LEFT JOIN answers USING (command_id) WHERE account_id = ?'
+const COMMANDS = 'SELECT body, result, reason FROM commands LEFT JOIN decisions USING (command_id) WHERE account_id = ?'
 
 export class SqlCommandLog implements CommandLog {
   private readonly sql: Sql
@@ -43,9 +43,11 @@ export class SqlCommandLog implements CommandLog {
   }
 
   answer(answer: Answer): void {
+    if (answer.status === 'deferred') return
+    const decision = answer.status === 'duplicate' ? answer.original : answer
     this.sql.run(
-      'INSERT INTO answers VALUES (?, ?, ?) ON CONFLICT (command_id) DO NOTHING',
-      answer.commandId, answer.result, answer.result === 'refused' ? answer.reason : null,
+      'INSERT INTO decisions VALUES (?, ?, ?) ON CONFLICT (command_id) DO NOTHING',
+      answer.commandId, decision.status, decision.status === 'refused' ? decision.reason : null,
     )
   }
 

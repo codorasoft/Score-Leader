@@ -2,7 +2,11 @@ import { NEW_CLOCK, type MatchClock } from './clock.ts'
 import type { Action, Command, MatchSetup } from './types.ts'
 
 /** A goal, card or swap. One that was undone stays here, marked, and counts for nothing. */
-export type MatchEvent = Extract<Command, { type: 'goal' | 'card' | 'swap' }> & { undone: boolean }
+export type MatchEvent = Extract<Command, { type: 'goal' | 'own_goal' | 'card' | 'swap' }> & {
+  /** The team a goal counts for, or that the player was in. Null for a swap. A later swap does not change it. */
+  teamId: string | null
+  undone: boolean
+}
 
 export interface MatchState {
   clock: MatchClock
@@ -18,13 +22,24 @@ export interface MatchState {
  * The state of a match is its setup and its commands, and nothing else is saved. Replaying is safe with a command that
  * comes twice, such as one that is both in the server's history and still on the phone.
  *
- * It is lenient on purpose: whether a goal is allowed is asked before it is recorded (refusal) and decided by the server.
- * Replaying must not drop what one of them has accepted.
+ * What can't have happened changes nothing, for example a goal of a player whose swap into the team was refused: the server
+ * turns it down as well. Whether the clock runs or the league has cards is asked before recording (refusal) and not here.
  */
 export function replay(setup: MatchSetup, commands: readonly Command[]): MatchState {
   const seen = new Set<string>()
-  let clock = NEW_CLOCK
+  const playing = [setup.team1Id, setup.team2Id]
+  const lineup: Record<string, string> = { ...setup.lineup }
   const events: MatchEvent[] = []
+  let clock = NEW_CLOCK
+
+  /** Player a goes from one team to the other, and b the opposite way. False when one of them is not there. */
+  const changePlaces = (a: string, from: string, b: string, to: string): boolean => {
+    if (lineup[a] !== from || lineup[b] !== to) return false
+    lineup[a] = to
+    lineup[b] = from
+    return true
+  }
+
   for (const command of commands) {
     if (seen.has(command.commandId)) continue
     seen.add(command.commandId)
@@ -40,78 +55,78 @@ export function replay(setup: MatchSetup, commands: readonly Command[]): MatchSt
           clock = { ...clock, status: 'paused', startedAt: null, elapsedSeconds: command.clock.elapsedSeconds }
         }
         break
-      case 'undo': {
-        const target = events.findIndex((event) => event.commandId === command.payload.targetCommandId)
-        const event = events[target]
-        if (event) events[target] = { ...event, undone: true }
+      case 'goal':
+      case 'own_goal':
+      case 'card': {
+        const team = lineup[command.payload.playerId]
+        if (team === undefined || !playing.includes(team)) break
+        const teamId = command.type === 'own_goal' ? otherTeam(setup, team) : team
+        events.push({ ...command, teamId, undone: false })
         break
       }
-      // No default: a command type of a newer app version is kept in the log and changes nothing here.
-      case 'goal':
-      case 'card':
-      case 'swap':
-        events.push({ ...command, undone: false })
+      case 'swap': {
+        const { playerA, teamA, playerB, teamB } = command.payload
+        if (changePlaces(playerA, teamA, playerB, teamB)) events.push({ ...command, teamId: null, undone: false })
+        break
+      }
+      case 'undo': {
+        const index = events.findIndex((event) => event.commandId === command.payload.target)
+        const event = events[index]
+        if (!event || event.undone) break
+        if (event.type === 'swap') {
+          const { playerA, teamA, playerB, teamB } = event.payload
+          // A later swap moved one of them on: that one has to be undone first
+          if (!changePlaces(playerA, teamB, playerB, teamA)) break
+        }
+        events[index] = { ...event, undone: true }
+      }
+      // No default: a command type of a newer app version stays in the log and changes nothing here.
     }
   }
 
-  const score: Record<string, number> = { [setup.team1Id]: 0, [setup.team2Id]: 0 }
-  const lineup: Record<string, string> = { ...setup.lineup }
-  for (const event of events) {
-    if (event.undone) continue
-    if (event.type === 'goal') {
-      score[event.payload.teamId] = (score[event.payload.teamId] ?? 0) + 1
-    } else if (event.type === 'swap') {
-      const { a, b } = event.payload
-      lineup[a.playerId] = b.teamId
-      lineup[b.playerId] = a.teamId
-    }
-  }
-  return { clock, events, score, lineup }
+  const goalsOf = (teamId: string) =>
+    events.filter((event) => !event.undone && event.teamId === teamId && (event.type === 'goal' || event.type === 'own_goal')).length
+  return { clock, events, lineup, score: Object.fromEntries(playing.map((teamId) => [teamId, goalsOf(teamId)])) }
 }
+
+const otherTeam = (setup: MatchSetup, teamId: string): string => teamId === setup.team1Id ? setup.team2Id : setup.team1Id
 
 /** Only the last event can be undone, as in the web app. An assist goes with its goal: they are one command. */
 export const lastUndoable = (state: MatchState): MatchEvent | null =>
   state.events.findLast((event) => !event.undone) ?? null
 
+/** Named as in the sync design where the server would refuse for the same reason. */
 export type Refusal =
-  | 'already_running' | 'not_running' | 'clock_not_started' | 'feature_off'
-  | 'wrong_player' | 'wrong_team' | 'wrong_assist' | 'same_team' | 'nothing_to_undo'
+  | 'already_running' | 'clock_not_running' | 'feature_off' | 'player_not_playing' | 'assist_not_possible' | 'swap_outdated' | 'nothing_to_undo'
 
 /** Why this can't be recorded now, or null. Asked before a command is saved, and never of a saved one. */
 export function refusal(setup: MatchSetup, state: MatchState, action: Action): Refusal | null {
-  const playing = [setup.team1Id, setup.team2Id]
-  const teamOf = (playerId: string) => state.lineup[playerId]
-  const isPlaying = (playerId: string) => playing.includes(teamOf(playerId) ?? '')
+  const { clock, lineup } = state
+  const isPlaying = (playerId: string) => lineup[playerId] === setup.team1Id || lineup[playerId] === setup.team2Id
 
   switch (action.type) {
     case 'clock_start':
-      return state.clock.status === 'running' ? 'already_running' : null
+      return clock.status === 'running' ? 'already_running' : null
     case 'clock_pause':
-      return state.clock.status === 'running' ? null : 'not_running'
-    case 'goal': {
-      const { scorerId, assistId, teamId, ownGoal } = action.payload
-      // A paused clock is still mid-match, so events can be recorded then.
-      if (state.clock.status === 'stopped') return 'clock_not_started'
-      if (!isPlaying(scorerId)) return 'wrong_player'
-      if (!playing.includes(teamId) || (teamOf(scorerId) === teamId) === ownGoal) return 'wrong_team'
-      if (assistId !== null && (ownGoal || assistId === scorerId || !isPlaying(assistId))) return 'wrong_assist'
-      return null
-    }
+      return clock.status === 'running' ? null : 'clock_not_running'
+    case 'goal':
+    case 'own_goal':
     case 'card': {
-      const { playerId, teamId } = action.payload
-      if (!setup.features.cards) return 'feature_off'
-      if (state.clock.status === 'stopped') return 'clock_not_started'
-      if (!isPlaying(playerId)) return 'wrong_player'
-      return teamOf(playerId) === teamId ? null : 'wrong_team'
+      if (action.type === 'card' && !setup.features.cards) return 'feature_off'
+      // A paused clock is still mid-match, so events can be recorded then.
+      if (clock.status === 'stopped') return 'clock_not_running'
+      const { playerId } = action.payload
+      if (!isPlaying(playerId)) return 'player_not_playing'
+      const assistId = action.type === 'goal' ? action.payload.assistId : undefined
+      if (assistId === undefined) return null
+      return assistId !== playerId && lineup[assistId] === lineup[playerId] ? null : 'assist_not_possible'
     }
     case 'swap': {
-      const { a, b } = action.payload
+      const { playerA, teamA, playerB, teamB } = action.payload
       if (!setup.features.swaps) return 'feature_off'
-      if (teamOf(a.playerId) === undefined || teamOf(b.playerId) === undefined) return 'wrong_player'
-      if (teamOf(a.playerId) !== a.teamId || teamOf(b.playerId) !== b.teamId) return 'wrong_team'
-      return a.teamId === b.teamId ? 'same_team' : null
+      return teamA !== teamB && lineup[playerA] === teamA && lineup[playerB] === teamB ? null : 'swap_outdated'
     }
     case 'undo':
-      return lastUndoable(state)?.commandId === action.payload.targetCommandId ? null : 'nothing_to_undo'
+      return lastUndoable(state)?.commandId === action.payload.target ? null : 'nothing_to_undo'
   }
 }

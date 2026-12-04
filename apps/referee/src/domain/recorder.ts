@@ -56,7 +56,7 @@ export class MatchRecorder {
     const problem = refusal(this.deps.setup, this.state, action)
     if (problem) return problem
     const { setup, accountId, deviceId, leaseEpoch, log, onSaved } = this.deps
-    log.append(accountId, { ...action, ...moment, matchId: setup.matchId, leagueId: setup.leagueId, deviceId, leaseEpoch })
+    log.append(accountId, { v: 1, ...action, ...moment, matchId: setup.matchId, leagueId: setup.leagueId, deviceId, leaseEpoch })
     this.state = this.load()
     for (const listener of this.listeners) listener()
     onSaved()

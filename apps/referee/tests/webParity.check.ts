@@ -22,17 +22,23 @@ function random(seed: number): () => number {
 }
 
 /** One of our events as the rows the web app would have saved for it. */
-function asWebRows(event: MatchEvent, clock = event.clock.elapsedSeconds): (string | number | null)[][] {
-  if (event.type === 'goal') {
-    const { scorerId, teamId, assistId, ownGoal: own } = event.payload
-    const row = [own ? 'own_goal' : 'goal', scorerId, teamId, clock, null]
-    return assistId === null ? [row] : [row, ['assist', assistId, clock]]
+function asWebRows(event: MatchEvent): (string | number | null)[][] {
+  const clock = event.clock.elapsedSeconds
+  switch (event.type) {
+    case 'goal': {
+      const { playerId, assistId } = event.payload
+      const row = ['goal', playerId, event.teamId, clock, null]
+      return assistId === undefined ? [row] : [row, ['assist', assistId, event.teamId, clock, null]]
+    }
+    case 'own_goal':
+      return [['own_goal', event.payload.playerId, event.teamId, clock, null]]
+    case 'card':
+      return [[`${event.payload.card}_card`, event.payload.playerId, event.teamId, clock, event.payload.suspensionMinutes ?? null]]
+    case 'swap': {
+      const { playerA, teamA, playerB, teamB } = event.payload
+      return [['swap', playerA, teamB, clock, null], ['swap', playerB, teamA, clock, null]]
+    }
   }
-  if (event.type === 'card') {
-    return [[`${event.payload.card}_card`, event.payload.playerId, event.payload.teamId, clock, event.payload.suspensionMinutes]]
-  }
-  const { a, b } = event.payload
-  return [['swap', a.playerId, b.teamId, clock, null], ['swap', b.playerId, a.teamId, clock, null]]
 }
 
 describe('the same taps in the web app and here', () => {
@@ -66,23 +72,23 @@ describe('the same taps in the web app and here', () => {
 
         let action: Action
         let ops
-        if (choice === 'goal' || (choice === 'assisted' && teamOf(other) === 'yellow')) {
-          action = goal(player, team)
+        // The web app also offers the other team's players for an assist. The sync design refuses them, so this app does not.
+        if (choice === 'goal' || (choice === 'assisted' && teamOf(other) !== team)) {
+          action = goal(player)
           ops = web.goalOps({ ...common, scorerId: player, scorerTeamId: team, assisterId: null, assisterTeamId: null })
         } else if (choice === 'assisted') {
-          action = goal(player, team, other)
-          ops = web.goalOps({ ...common, scorerId: player, scorerTeamId: team, assisterId: other, assisterTeamId: teamOf(other) })
+          action = goal(player, other)
+          ops = web.goalOps({ ...common, scorerId: player, scorerTeamId: team, assisterId: other, assisterTeamId: team })
         } else if (choice === 'own') {
-          const credited = team === 'green' ? 'blue' : 'green'
-          action = ownGoal(player, credited)
-          ops = web.ownGoalOps({ ...common, playerId: player, creditedTeamId: credited })
+          action = ownGoal(player)
+          ops = web.ownGoalOps({ ...common, playerId: player, creditedTeamId: team === 'green' ? 'blue' : 'green' })
         } else if (choice === 'card') {
           const suspensionMinutes = pick([2, 3, null] as const)
-          action = { type: 'card', payload: { playerId: player, teamId: team, card: 'red', suspensionMinutes } }
+          action = { type: 'card', payload: { playerId: player, card: 'red', ...(suspensionMinutes && { suspensionMinutes }) } }
           ops = web.cardOps({ ...common, playerId: player, teamId: team, cardType: 'red_card', suspensionMinutes })
         } else if (choice === 'swap') {
           if (teamOf(other) === team) continue
-          action = swap([player, team], [other, teamOf(other)])
+          action = swap(player, team, other, teamOf(other))
           ops = web.swapOps({ ...common, p1: { id: player, teamId: team }, p2: { id: other, teamId: teamOf(other) } })
         } else {
           const event = web.findLastUndoable(theirs.events)
@@ -103,10 +109,8 @@ describe('the same taps in the web app and here', () => {
         assert.deepEqual(web.scoreFromGoals(theirs.match, theirs.events), { team1_score, team2_score }, where)
         assert.deepEqual(state.lineup, Object.fromEntries(theirs.teamPlayers.map((row) => [row.player_id, row.team_id])), where)
         assert.deepEqual(
-          state.events.filter((event) => !event.undone).flatMap((event) => asWebRows(event)),
-          theirs.events.map((row) => row.event_type === 'assist'
-            ? ['assist', row.player_id, row.elapsed_seconds]
-            : [row.event_type, row.player_id, row.team_id, row.elapsed_seconds, row.suspension_minutes]),
+          state.events.filter((event) => !event.undone).flatMap(asWebRows),
+          theirs.events.map((row) => [row.event_type, row.player_id, row.team_id, row.elapsed_seconds, row.suspension_minutes]),
           where,
         )
       }

@@ -14,13 +14,11 @@ export const SETUP: MatchSetup = {
 
 export const START: Action = { type: 'clock_start', payload: {} }
 export const PAUSE: Action = { type: 'clock_pause', payload: {} }
-export const goal = (scorerId: string, teamId: string, assistId: string | null = null): Action =>
-  ({ type: 'goal', payload: { scorerId, teamId, assistId, ownGoal: false } })
-export const ownGoal = (scorerId: string, teamId: string): Action =>
-  ({ type: 'goal', payload: { scorerId, teamId, assistId: null, ownGoal: true } })
-export const undo = (targetCommandId: string): Action => ({ type: 'undo', payload: { targetCommandId } })
-export const swap = (a: [string, string], b: [string, string]): Action =>
-  ({ type: 'swap', payload: { a: { playerId: a[0], teamId: a[1] }, b: { playerId: b[0], teamId: b[1] } } })
+export const goal = (playerId: string, assistId?: string): Action => ({ type: 'goal', payload: assistId ? { playerId, assistId } : { playerId } })
+export const ownGoal = (playerId: string): Action => ({ type: 'own_goal', payload: { playerId } })
+export const undo = (target: string): Action => ({ type: 'undo', payload: { target } })
+export const swap = (playerA: string, teamA: string, playerB: string, teamB: string): Action =>
+  ({ type: 'swap', payload: { playerA, teamA, playerB, teamB } })
 
 export interface TestSql extends Sql {
   close(): void

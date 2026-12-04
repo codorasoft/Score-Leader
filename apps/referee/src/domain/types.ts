@@ -26,16 +26,20 @@ export interface MatchSetup {
   features: { cards: boolean; swaps: boolean }
 }
 
-/** What the referee did. These become the `type` and `payload` of a command. */
+/**
+ * What the referee did: the `type` and `payload` of a command, as in the sync design (pull request #92).
+ * It names players. Which team a goal counts for follows from where the player is, here and on the server.
+ */
 export type Action =
   | { type: 'clock_start'; payload: Record<string, never> }
   | { type: 'clock_pause'; payload: Record<string, never> }
-  /** teamId is the team the goal counts for, also for an own goal (then the player is in the other team). */
-  | { type: 'goal'; payload: { teamId: string; scorerId: string; assistId: string | null; ownGoal: boolean } }
-  | { type: 'card'; payload: { teamId: string; playerId: string; card: 'yellow' | 'red'; suspensionMinutes: 2 | 3 | null } }
-  /** Two players of different teams change places. teamId is the team each one leaves. */
-  | { type: 'swap'; payload: { a: { playerId: string; teamId: string }; b: { playerId: string; teamId: string } } }
-  | { type: 'undo'; payload: { targetCommandId: string } }
+  | { type: 'goal'; payload: { playerId: string; assistId?: string } }
+  | { type: 'own_goal'; payload: { playerId: string } }
+  | { type: 'card'; payload: { playerId: string; card: 'yellow' | 'red'; suspensionMinutes?: 2 | 3 } }
+  /** Two players of different teams change places. teamA and teamB are the teams they leave. */
+  | { type: 'swap'; payload: { playerA: string; teamA: string; playerB: string; teamB: string } }
+  /** The command it takes back. The event a command makes has the same id. */
+  | { type: 'undo'; payload: { target: string } }
 
 /** The moment something happened, read when the referee first taps and not once the player is chosen. */
 export interface Moment {
@@ -46,8 +50,10 @@ export interface Moment {
   clock: { period: number; elapsedSeconds: number }
 }
 
-/** What will be sent, exactly as it is kept on the phone. The server decides what becomes of it. */
+/** What will be sent, exactly as it is kept on the phone: a saved command is never rewritten. The server decides what becomes of it. */
 export type Command = Action & Moment & {
+  /** The format of this command. A queue can be older than the app that sends it. */
+  v: 1
   matchId: string
   leagueId: string
   deviceId: string
@@ -57,6 +63,12 @@ export type Command = Action & Moment & {
   seq: number
 }
 
-export type Answer =
-  | { commandId: string; result: 'accepted' | 'duplicate' }
-  | { commandId: string; result: 'refused'; reason: string }
+export type Decision = { status: 'accepted' } | { status: 'refused'; reason: string }
+
+export type Answer = { commandId: string } & (
+  | Decision
+  /** Decided before, and that decision counts. */
+  | { status: 'duplicate'; original: Decision }
+  /** Nothing is decided: it and everything behind it stay and are sent again later. */
+  | { status: 'deferred'; reason: string }
+)

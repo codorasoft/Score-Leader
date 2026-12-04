@@ -20,9 +20,9 @@ const SCHEMA = `
     body TEXT NOT NULL,
     UNIQUE (match_id, device_id, seq)
   ) STRICT;
-  CREATE TABLE answers (
+  CREATE TABLE decisions (
     command_id TEXT PRIMARY KEY REFERENCES commands (command_id),
-    result TEXT NOT NULL CHECK (result IN ('accepted', 'duplicate', 'refused')),
+    result TEXT NOT NULL CHECK (result IN ('accepted', 'refused')),
     reason TEXT
   ) STRICT;
   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;

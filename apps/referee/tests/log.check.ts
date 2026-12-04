@@ -23,7 +23,7 @@ describe('on the disk', () => {
     const match = openMatch(running, time)
     match.record(START)
     time.pass(30)
-    match.record(goal('g1', 'green', 'g2'))
+    match.record(goal('g1', 'g2'))
 
     // The first connection stays open, as if the process had been killed: nothing was closed or flushed for it.
     const restarted = openSql(path)
@@ -38,7 +38,7 @@ describe('on the disk', () => {
     const match = openMatch(sql, new FakeTime())
     // A state of the files after every command, as they would be if the phone had lost power right then
     const walSizes: number[] = []
-    for (const action of [START, goal('g1', 'green'), goal('b1', 'blue'), goal('g2', 'green')]) {
+    for (const action of [START, goal('g1'), goal('b1'), goal('g2')]) {
       match.record(action)
       walSizes.push(statSync(`${path}-wal`).size)
     }
@@ -55,7 +55,7 @@ describe('on the disk', () => {
       const recovered = openMatch(reopened, new FakeTime())
       assert.deepEqual(recovered.getState().score, { green: 1, blue: 1 })
       // Recording goes on with the number the lost command had
-      recovered.record(goal('g2', 'green'))
+      recovered.record(goal('g2'))
       const commands = new SqlCommandLog(reopened).read('a1', 'm1')
       assert.deepEqual(commands.map((command) => command.seq), [1, 2, 3, 4])
       reopened.close()
@@ -105,12 +105,24 @@ describe('on the disk', () => {
     match.record(START)
     full = true
     const moment = match.moment()
-    assert.throws(() => match.record(goal('g1', 'green'), moment), /full/)
+    assert.throws(() => match.record(goal('g1'), moment), /full/)
     assert.equal(match.getState().score.green, 0)
     full = false
-    assert.equal(match.record(goal('g1', 'green'), moment), null)
+    assert.equal(match.record(goal('g1'), moment), null)
     assert.equal(match.getState().score.green, 1)
   })
+})
+
+it('keeps a command in the format that is sent, without anything to add later', () => {
+  const sql = openSql()
+  const time = new FakeTime()
+  const match = openMatch(sql, time, { newId: () => 'id-1' })
+  time.pass(5)
+  match.record(START)
+  assert.deepEqual(new SqlCommandLog(sql).read('a1', 'm1'), [{
+    v: 1, commandId: 'id-1', matchId: 'm1', leagueId: 'l1', deviceId: 'phone', leaseEpoch: 1, seq: 1,
+    type: 'clock_start', payload: {}, occurredAt: '2026-12-04T17:00:05.000Z', clock: { period: 1, elapsedSeconds: 0 },
+  }])
 })
 
 describe('accounts on one phone', () => {
@@ -120,7 +132,7 @@ describe('accounts on one phone', () => {
     const time = new FakeTime()
     const first = openMatch(sql, time)
     first.record(START)
-    first.record(goal('g1', 'green'))
+    first.record(goal('g1'))
 
     const second = openMatch(sql, time, { accountId: 'a2' })
     assert.deepEqual(second.getState().score, { green: 0, blue: 0 })
@@ -152,8 +164,8 @@ describe('answers', () => {
     const match = openMatch(sql, new FakeTime())
     const log = new SqlCommandLog(sql)
     match.record(START)
-    match.record(goal('g1', 'green'))
-    match.record(goal('b1', 'blue'))
+    match.record(goal('g1'))
+    match.record(goal('b1'))
     return { sql, log, reopen: () => openMatch(sql, new FakeTime()) }
   }
   const answering = (answer: (command: Command, index: number) => Answer | null) => {
@@ -176,12 +188,12 @@ describe('answers', () => {
   it('take a refused goal off the score, keep it for a person, and never send it again', async () => {
     const { log, reopen } = recorded()
     const refusing = answering((command, index) => index === 1
-      ? { commandId: command.commandId, result: 'refused', reason: 'lease_lost' }
-      : { commandId: command.commandId, result: index === 0 ? 'accepted' : 'duplicate' })
+      ? { commandId: command.commandId, status: 'refused', reason: 'taken_over' }
+      : { commandId: command.commandId, status: 'accepted' })
     await deliver('a1', log, refusing)
     await deliver('a1', log, refusing)
     assert.equal(refusing.sent.length, 1)
-    assert.deepEqual(log.refused('a1').map(({ command, reason }) => [command.type, reason]), [['goal', 'lease_lost']])
+    assert.deepEqual(log.refused('a1').map(({ command, reason }) => [command.type, reason]), [['goal', 'taken_over']])
     assert.deepEqual(log.refused('a2'), [])
     assert.deepEqual(reopen().getState().score, { green: 0, blue: 1 })
   })
@@ -189,15 +201,35 @@ describe('answers', () => {
   it('send only what has no answer yet, with the same ids and numbers', async () => {
     const { log } = recorded()
     const before = log.waiting('a1')
-    await deliver('a1', log, answering((command, index) => index === 0 ? { commandId: command.commandId, result: 'accepted' } : null))
+    await deliver('a1', log, answering((command, index) => index === 0 ? { commandId: command.commandId, status: 'accepted' } : null))
     assert.deepEqual(log.waiting('a1'), before.slice(1))
+  })
+
+  it('with a duplicate count as the first decision', () => {
+    const { log, reopen } = recorded()
+    const [start, first, second] = log.waiting('a1')
+    assert.ok(start && first && second)
+    log.answer({ commandId: first.commandId, status: 'duplicate', original: { status: 'refused', reason: 'taken_over' } })
+    log.answer({ commandId: second.commandId, status: 'duplicate', original: { status: 'accepted' } })
+    assert.deepEqual(reopen().getState().score, { green: 0, blue: 1 })
+    assert.deepEqual(log.waiting('a1'), [start])
+  })
+
+  it('that defer decide nothing: everything stays, and can still be accepted later', async () => {
+    const { log, reopen } = recorded()
+    const before = log.waiting('a1')
+    await deliver('a1', log, answering((command) => ({ commandId: command.commandId, status: 'deferred', reason: 'not_allowed' })))
+    assert.deepEqual(log.waiting('a1'), before)
+    assert.deepEqual(reopen().getState().score, { green: 1, blue: 1 })
+    await deliver('a1', log, answering((command) => ({ commandId: command.commandId, status: 'accepted' })))
+    assert.deepEqual(log.waiting('a1'), [])
   })
 
   it('are final: a later one does not turn a refused command into an accepted one', () => {
     const { log } = recorded()
     const { commandId } = log.waiting('a1')[0] ?? assert.fail()
-    log.answer({ commandId, result: 'refused', reason: 'too_late' })
-    log.answer({ commandId, result: 'accepted' })
+    log.answer({ commandId, status: 'refused', reason: 'match_finished' })
+    log.answer({ commandId, status: 'accepted' })
     assert.equal(log.refused('a1').length, 1)
   })
 
@@ -205,7 +237,7 @@ describe('answers', () => {
     const { log, reopen } = recorded()
     const target = log.waiting('a1')[2] ?? assert.fail()
     reopen().record(undo(target.commandId))
-    log.answer({ commandId: target.commandId, result: 'refused', reason: 'unknown_player' })
+    log.answer({ commandId: target.commandId, status: 'refused', reason: 'player_not_playing' })
     assert.deepEqual(reopen().getState().score, { green: 1, blue: 0 })
   })
 })

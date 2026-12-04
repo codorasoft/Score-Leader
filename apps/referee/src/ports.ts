@@ -34,16 +34,19 @@ export interface CommandLog {
   append(accountId: string, command: Omit<Command, 'seq'>): void
   /** This account's commands of a match, oldest first, without the refused ones. */
   read(accountId: string, matchId: string): Command[]
-  /** This account's commands without an answer, oldest first. */
+  /** This account's commands that nothing is decided about, oldest first. */
   waiting(accountId: string): Command[]
   /** Refused commands, kept for a person to look at. They are never sent again. */
   refused(accountId: string): { command: Command; reason: string }[]
-  /** The first answer to a command is final. */
+  /** Keeps a decision, and the first one is final. A deferred command goes on waiting. */
   answer(answer: Answer): void
 }
 
 export interface CommandSender {
-  /** Sends in this order and returns the answers it got. No answer means: not known, send again later. */
+  /**
+   * Sends in this order and returns the answers it got. No answer means: not known, send again later.
+   * The real one sends lists of one match with at most 50 commands, as the sync design asks.
+   */
   send(commands: readonly Command[]): Promise<Answer[]>
 }
 

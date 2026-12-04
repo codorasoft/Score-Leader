@@ -64,10 +64,6 @@ function OpenMatch({ setup, recorder, savedCount }: { setup: MatchSetup; recorde
       setProblem('match.saveFailed')
     }
   }
-  const recordGoal = (moment: Moment, scorerId: string, assistId: string | null) => {
-    const teamId = state.lineup[scorerId]
-    if (teamId) record({ type: 'goal', payload: { scorerId, teamId, assistId, ownGoal: false } }, moment)
-  }
 
   const started = state.clock.status !== 'stopped'
   const last = lastUndoable(state)
@@ -108,8 +104,13 @@ function OpenMatch({ setup, recorder, savedCount }: { setup: MatchSetup; recorde
         <Scroll key="assist">
           <Title>{t('goal.assistFor', { name: nameOf(step.scorerId) })}</Title>
           {alert}
-          <Button label={t('goal.noAssist')} tone="go" onPress={() => recordGoal(step.moment, step.scorerId, null)} />
-          <PlayerButtons setup={setup} state={state} without={step.scorerId} onPick={(assistId) => recordGoal(step.moment, step.scorerId, assistId)} />
+          <Button label={t('goal.noAssist')} tone="go" onPress={() => record({ type: 'goal', payload: { playerId: step.scorerId } }, step.moment)} />
+          <PlayerButtons
+            setup={setup}
+            state={state}
+            teammatesOf={step.scorerId}
+            onPick={(assistId) => record({ type: 'goal', payload: { playerId: step.scorerId, assistId } }, step.moment)}
+          />
           <View style={styles.row}>
             <Button style={styles.half} label={t('goal.changeScorer')} onPress={() => setStep({ kind: 'scorer', moment: step.moment })} />
             <Button style={styles.half} label={t('common.cancel')} onPress={() => setStep(MATCH)} />
@@ -128,7 +129,7 @@ function OpenMatch({ setup, recorder, savedCount }: { setup: MatchSetup; recorde
               style={styles.half}
               label={t('match.undoConfirm')}
               tone="danger"
-              onPress={() => record({ type: 'undo', payload: { targetCommandId: step.event.commandId } })}
+              onPress={() => record({ type: 'undo', payload: { target: step.event.commandId } })}
             />
           </View>
         </Scroll>
@@ -137,9 +138,10 @@ function OpenMatch({ setup, recorder, savedCount }: { setup: MatchSetup; recorde
 }
 
 function describe(event: MatchEvent, t: Translate, nameOf: (id: string) => string): string {
-  if (event.type === 'goal') return t(event.payload.ownGoal ? 'match.undoOwnGoal' : 'match.undoGoal', { name: nameOf(event.payload.scorerId) })
+  if (event.type === 'goal') return t('match.undoGoal', { name: nameOf(event.payload.playerId) })
+  if (event.type === 'own_goal') return t('match.undoOwnGoal', { name: nameOf(event.payload.playerId) })
   if (event.type === 'card') return t(event.payload.card === 'red' ? 'match.undoRed' : 'match.undoYellow', { name: nameOf(event.payload.playerId) })
-  return t('match.undoSwap', { a: nameOf(event.payload.a.playerId), b: nameOf(event.payload.b.playerId) })
+  return t('match.undoSwap', { a: nameOf(event.payload.playerA), b: nameOf(event.payload.playerB) })
 }
 
 /** The two teams on the pitch, team 1 first: at the right in Arabic. */
@@ -200,25 +202,27 @@ function Clock({ recorder, running, periodSeconds }: { recorder: MatchRecorder; 
 /** A time keeps its order inside Arabic text, with the plus sign in front. */
 const leftToRight = (text: string) => `⁦${text}⁩`
 
-function PlayerButtons({ setup, state, without, onPick }: {
+/** The players on the pitch, or only those who can have passed the ball to the scorer. */
+function PlayerButtons({ setup, state, teammatesOf, onPick }: {
   setup: MatchSetup
   state: MatchState
-  without?: string
+  teammatesOf?: string
   onPick: (playerId: string) => void
 }) {
   const { t } = useLocalization()
   // Half the width is too little for a name in very large text
   const stacked = useWindowDimensions().fontScale > 1.5
+  const teams = playing(setup).filter((team) => !teammatesOf || state.lineup[teammatesOf] === team.id)
   return (
     <View style={stacked ? styles.stack : styles.row}>
-      {playing(setup).map((team) => (
+      {teams.map((team) => (
         <View key={team.id} style={[styles.team, !stacked && styles.half, { borderTopColor: TEAM_HEX[team.color] }]}>
           <View style={styles.teamHeading}>
             <TeamDot color={team.color} />
             <Text style={[styles.teamName, styles.fill]}>{t('common.teamName', { color: t(`common.teamColor.${team.color}`) })}</Text>
           </View>
           {setup.players
-            .filter((player) => state.lineup[player.id] === team.id && player.id !== without)
+            .filter((player) => state.lineup[player.id] === team.id && player.id !== teammatesOf)
             .map((player) => <Button key={player.id} label={player.name} onPress={() => onPick(player.id)} />)}
         </View>
       ))}
@@ -235,15 +239,15 @@ function Timeline({ setup, state, nameOf }: { setup: MatchSetup; state: MatchSta
       {events.length === 0 && <Text style={styles.hint}>{t('timeline.noEvents')}</Text>}
       {events.map((event) => {
         const { regular, added } = splitAddedTime(event.clock.elapsedSeconds, setup.periodMinutes * 60)
-        const team = event.type === 'swap' ? undefined : setup.teams.find(({ id }) => id === event.payload.teamId)
-        const assistId = event.type === 'goal' ? event.payload.assistId : null
+        const team = setup.teams.find(({ id }) => id === event.teamId)
+        const assistId = event.type === 'goal' ? event.payload.assistId : undefined
         return (
           <View key={event.commandId} accessible style={styles.event}>
             <Text style={styles.eventTime}>{leftToRight(formatDuration(regular) + (added > 0 ? ` +${formatDuration(added)}` : ''))}</Text>
             {team && <TeamDot color={team.color} />}
             <View style={styles.fill}>
               <Text style={styles.text}>{describe(event, t, nameOf)}</Text>
-              {assistId !== null && <Text style={styles.hint}>{t('timeline.assist', { name: nameOf(assistId) })}</Text>}
+              {assistId && <Text style={styles.hint}>{t('timeline.assist', { name: nameOf(assistId) })}</Text>}
             </View>
           </View>
         )
