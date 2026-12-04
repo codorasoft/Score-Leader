@@ -95,7 +95,7 @@ await claim('S2 counting inside the UPDATE loses a goal (first version); locking
     return score(l.match)
   }
   const good = await sql(`SELECT pg_get_functiondef('public.score_follows_events()'::regprocedure)`)
-  await sql(good.replace(/PERFORM 1 FROM public.matches.*\n/, ''))
+  await sql(good.replace(/PERFORM 1 FROM public.matches[^\n]*\n/, ''))
   const before = await race()
   await sql(good)
   assert.equal(before, '1-0')
