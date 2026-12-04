@@ -221,6 +221,39 @@ it("another account's waiting changes neither show in the match nor stop it from
   outbox.reread()
 })
 
+// The app open twice on one phone: what the other one recorded without a signal is waiting here too
+it.each([
+  ['p2', 'tg', 'team1_score', 'Omar', ['2', '0'], [2, 0], 'tg'],
+  ['p3', 'tb', 'team2_score', 'Omar', ['1', '1'], [1, 1], undefined],
+] as const)("counts another tab's waiting goal of %s in the score and the result", async (scorer, team, column, here, shown, saved, winner) => {
+  seed(PRESETS.quick, match('m1', { status: 'active', timer_status: 'running', timer_started_at: new Date().toISOString() }))
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const user = userEvent.setup()
+  try {
+    renderPage()
+    await screen.findByRole('button', { name: '⏸ Pause' })
+    const from = { owner: 'u1', league: 'L1' }
+    localStorage.setItem('scoreleader.outbox', JSON.stringify([
+      { ...from, id: 'a1', kind: 'insert', table: 'match_events', row: event('other', 'm1', scorer, team, 'goal') },
+      { ...from, id: 'a2', kind: 'update', table: 'matches', match: { id: 'm1' }, values: { [column]: 1 }, dependsOn: 'a1' },
+    ]))
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'scoreleader.outbox' })) })
+    expect(score().slice(0, 2)).toEqual(team === 'tg' ? ['1', '0'] : ['0', '1'])
+    await user.click(screen.getByRole('button', { name: '⚽ Goal' }))
+    await user.click(screen.getByRole('button', { name: here }))
+    await user.click(screen.getByRole('button', { name: 'No assist' }))
+    expect(score().slice(0, 2)).toEqual(shown)
+
+    onLine.mockReturnValue(true)
+    await user.click(screen.getByRole('button', { name: 'End Match' }))
+    const early = screen.queryByRole('button', { name: 'Yes, end it' })
+    if (early) await user.click(early)
+    await waitFor(() => expect([m1().team1_score, m1().team2_score]).toEqual(saved))
+    if (winner) await waitFor(() => expect(m1()).toMatchObject({ status: 'completed', winner_team_id: winner }))
+    else expect(m1().winner_team_id ?? null).toBeNull()
+  } finally { onLine.mockRestore() }
+})
+
 it('undoes the last goal', async () => {
   const user = userEvent.setup()
   renderPage()

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, type SetStateAction } from 'react'
 import { supabase } from '../lib/supabase'
 import { outbox } from '../lib/pitchOutbox'
-import { overlayPending } from '../lib/outboxOverlay'
+import { overlayPending, type TrackerState } from '../lib/outboxOverlay'
 import { fetchSession, type SessionData } from '../lib/sessionData'
 import type { OutboxOp } from '../lib/outbox'
 import { scoreFromGoals } from '../utils/matchEdit'
@@ -142,11 +142,21 @@ export function useMatchData(sessionId: string | undefined, matchId: string | un
     const refused = outbox.rejected(owner)
     if (refused > seenRejectedRef.current) staleRef.current = true
     seenRejectedRef.current = refused
-    if (outbox.pending(owner).length === 0 && !outbox.isFlushing()) {
+    const waiting = outbox.pending(owner)
+    if (waiting.length === 0 && !outbox.isFlushing()) {
       setEndBlocked(false)
       load()
+    } else if (!delivery && matchId) {
+      // The app can be open twice on this phone. What the other one has recorded belongs on this screen
+      // at once, also without a signal: the next score and the result are worked out from what is shown.
+      // Applying this screen's own changes a second time changes nothing.
+      const show = (on: Partial<TrackerState>) =>
+        overlayPending(waiting, { match: { id: matchId } as Match, events: [], teamPlayers: [], ...on })
+      setMatch((m) => m && show({ match: m }).match)
+      setEvents((shown) => show({ events: shown }).events)
+      setTeamPlayers((shown) => show({ teamPlayers: shown }).teamPlayers)
     }
-  }), [load, owner, updateMatch])
+  }), [load, matchId, owner, updateMatch])
 
   // Show the change immediately, then send it (or keep it on the phone until there is signal)
   const apply = async (ops: OutboxOp[]) => {
