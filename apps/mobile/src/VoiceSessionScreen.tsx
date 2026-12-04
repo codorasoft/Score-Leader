@@ -66,7 +66,7 @@ export function VoiceSessionScreen() {
   }
   const start = () => {
     setNotice(null)
-    void test.start()
+    void test.startPressed()
   }
   const share = () => {
     Share.share({ title: 'Voice POC diagnostics', message: test.report() }).catch((error: unknown) =>
@@ -98,12 +98,18 @@ export function VoiceSessionScreen() {
             label={session.phase === 'stopping' ? 'Stopping…' : 'Stop'}
             tone="stop"
             disabled={session.phase === 'stopping'}
-            onPress={() => void test.session.stop('Stop button')}
+            onPress={() => test.stopPressed()}
           />
         ) : (
           <Button label="Start" disabled={missing !== null} onPress={start} />
         )}
 
+        {test.previousWasCutShort && !stats && (
+          <Text style={styles.problem}>
+            The last session ended without Stop: the phone or somebody closed the app. Its numbers up to then were saved. Press
+            Share now; a new session overwrites them.
+          </Text>
+        )}
         {stats && <Numbers stats={stats} />}
         <Button label="Share diagnostics (text only)" tone="quiet" onPress={share} />
 

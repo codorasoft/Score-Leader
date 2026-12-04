@@ -18,8 +18,10 @@ export function elapsedMs(from: Moment, to: Moment): number {
 
 /** A gap between callbacks that is longer than this is reported (callbacks are asked for every 100 ms). */
 export const GAP_THRESHOLD_MS = 500
-/** How long after a gap to look at the audio total before deciding whether the audio was lost or only late. */
+/** How long after a gap to look at the audio total before saying whether the audio was lost or only late. */
 const GAP_SETTLE_MS = 5_000
+/** A busy phone can need longer to hand over what piled up, so the answer may still change from lost to late until then. */
+const GAP_WATCH_MS = 60_000
 const STALLED_AFTER_MS = 1_500
 const SILENT_AFTER_MS = 2_000
 
@@ -49,7 +51,7 @@ export interface Segment {
   silentCallbacks: number
   audioSeconds: number
   heartbeats: number
-  /** Longest time without a callback inside this segment, including its start and end. */
+  /** Longest time without a callback inside this segment, including its start and end, but not a pause from the notification. */
   maxQuietMs: number
   pausedMs: number
 }
@@ -160,7 +162,9 @@ export class CaptureStats {
     else this.firstCallback = now
     this.settleGaps(now)
 
-    this.segment.maxQuietMs = Math.max(this.segment.maxQuietMs, elapsedMs(this.segment.quietSince, now))
+    if (!this.pausedDuringGap) {
+      this.segment.maxQuietMs = Math.max(this.segment.maxQuietMs, elapsedMs(this.segment.quietSince, now))
+    }
     this.segment.quietSince = now
 
     if (level.peak < DIGITAL_SILENCE_PEAK) {
@@ -284,9 +288,12 @@ export class CaptureStats {
     if (this.pendingGaps.length === 0) return
     const deficit = this.deficitSeconds(now)
     this.pendingGaps = this.pendingGaps.filter((pending) => {
-      if (elapsedMs(pending.closedAt, now) < GAP_SETTLE_MS) return true
-      pending.gap.lostSeconds = Math.max(0, deficit - pending.deficitBefore)
-      return false
+      const age = elapsedMs(pending.closedAt, now)
+      if (age < GAP_SETTLE_MS) return true
+      // Other gaps close by add to the total, so never more than this gap itself, and the best answer so far counts.
+      const { gap } = pending
+      gap.lostSeconds = Math.max(0, Math.min(deficit - pending.deficitBefore, gap.lostSeconds ?? gap.gapMs / 1_000))
+      return age < GAP_WATCH_MS
     })
   }
 
@@ -323,7 +330,7 @@ export class CaptureStats {
     return {
       ...segment,
       durationMs: elapsedMs(startedAt, now),
-      maxQuietMs: Math.max(segment.maxQuietMs, elapsedMs(quietSince, now)),
+      maxQuietMs: this.pausedDuringGap ? segment.maxQuietMs : Math.max(segment.maxQuietMs, elapsedMs(quietSince, now)),
       pausedMs: segment.pausedMs + openPauseMs,
     }
   }

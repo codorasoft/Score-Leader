@@ -1,3 +1,4 @@
+import { describeBattery, type BatteryReading } from './battery.ts'
 import { GAP_BUCKETS_MS, GAP_THRESHOLD_MS, type Gap, type Segment, type StatsSnapshot } from './captureStats.ts'
 import { toDbfs } from './level.ts'
 
@@ -10,8 +11,18 @@ export interface ReportInput {
   appInfo: string[]
   processStartedAtWall: number
   stats: StatsSnapshot | null
+  battery: BatteryReading[]
   log: LogLine[]
   logDropped: number
+  /** The report an earlier run of the app left on disk. */
+  previous: string | null
+}
+
+const STILL_RUNNING = '(STILL RUNNING)'
+
+/** A saved report of a session that never got to its end: the app was killed, or closed while recording. */
+export function wasCutShort(saved: string): boolean {
+  return saved.includes(`== Session ${STILL_RUNNING} ==`)
 }
 
 export function clockTime(wall: number): string {
@@ -31,10 +42,10 @@ export function seconds(ms: number): string {
 export function describeSegment(segment: Segment): string {
   const activeSeconds = Math.max(0, segment.durationMs - segment.pausedMs) / 1_000
   const timers = `JS timer ran ${segment.heartbeats} of about ${Math.floor(segment.durationMs / 1_000)} times`
-  if (segment.callbacks === 0) {
-    return `${activeSeconds < 1 ? 'too short to tell' : 'NO audio callbacks reached JS'}; ${timers}`
-  }
-  const coverage = activeSeconds > 0 ? Math.min(999, Math.round((segment.audioSeconds / activeSeconds) * 100)) : 100
+  // A callback brings 100 ms of audio that was captured before it, so in a moment like this a percentage is nonsense.
+  if (activeSeconds < 1) return 'too short to tell'
+  if (segment.callbacks === 0) return `NO audio callbacks reached JS; ${timers}`
+  const coverage = Math.round((segment.audioSeconds / activeSeconds) * 100)
   const silent = Math.round((segment.silentCallbacks / segment.callbacks) * 100)
   const parts = [
     `audio for ${coverage}% of the time`,
@@ -59,7 +70,8 @@ export function describeGap(gap: Gap): string {
   return `${verdict}; ${gap.lostSeconds.toFixed(1)} s lost${slept}`
 }
 
-export function buildReport({ appInfo, processStartedAtWall, stats, log, logDropped }: ReportInput): string {
+export function buildReport(input: ReportInput): string {
+  const { appInfo, processStartedAtWall, stats, battery, log, logDropped, previous } = input
   const lines = [
     'Voice POC diagnostics (text only, contains no audio)',
     ...appInfo,
@@ -67,8 +79,12 @@ export function buildReport({ appInfo, processStartedAtWall, stats, log, logDrop
     '',
     ...(stats ? statsLines(stats) : ['No session since the app started.']),
     '',
+    '== Battery, at the start, about every 5 minutes and at the end ==',
+    ...battery.map((reading) => `${clockTime(reading.wall)} ${describeBattery(reading)}`),
+    '',
     `== Log (${log.length} lines, ${logDropped} older ones dropped) ==`,
     ...log.map(({ wall, text }) => `${clockTime(wall)} ${text}`),
+    ...(previous === null ? [] : ['', '#### Saved by an earlier run of the app ####', previous]),
   ]
   return lines.join('\n')
 }
@@ -78,7 +94,7 @@ function statsLines(stats: StatsSnapshot): string[] {
   const coverage = expected > 0 ? (stats.audioSeconds / expected) * 100 : 0
   const bucketNames = GAP_BUCKETS_MS.map((limit) => `<${limit}`).concat(`>=${GAP_BUCKETS_MS.at(-1)}`)
   return [
-    `== Session ${stats.ended ? '(stopped)' : '(STILL RUNNING)'} ==`,
+    `== Session ${stats.ended ? '(stopped)' : STILL_RUNNING} ==`,
     `Started ${new Date(stats.startedAt.wall).toISOString()}, numbers taken ${new Date(stats.takenAt.wall).toISOString()}`,
     `Wall clock ${stats.wallSeconds.toFixed(1)} s; monotonic clock ${stats.monoSeconds.toFixed(1)} s (a big difference on Android = the CPU slept); paused ${stats.pausedSeconds.toFixed(1)} s`,
     `Audio received ${stats.audioSeconds.toFixed(1)} s = ${coverage.toFixed(1)}% of the time`,

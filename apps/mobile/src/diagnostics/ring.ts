@@ -20,6 +20,11 @@ export class Ring<T> {
     return this.items[this.items.length - 1]
   }
 
+  clear(): void {
+    this.items = []
+    this.dropped = 0
+  }
+
   toArray(): T[] {
     return [...this.items]
   }

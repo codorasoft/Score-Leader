@@ -126,6 +126,27 @@ describe('capture stats', () => {
     assert.equal(phone.snapshot().gapsOverThreshold, 1)
   })
 
+  it('takes back "missing" when a busy phone hands over the audio only after a while', () => {
+    const phone = new Phone()
+    phone.run(2_000)
+    // Ten short gaps in a row, all audio of which arrives 20 seconds later.
+    for (let i = 0; i < 10; i += 1) {
+      phone.wait(900)
+      phone.callback()
+    }
+    phone.run(6_000)
+    const early = phone.snapshot().gaps[0]
+    assert.ok(early?.lostSeconds)
+    assert.ok(early.lostSeconds <= early.gapMs / 1_000, 'a gap cannot lose more audio than it is long')
+    phone.run(14_000)
+    for (let i = 0; i < 80; i += 1) phone.callback()
+    phone.run(1_000)
+    for (const gap of phone.snapshot().gaps) {
+      assert.ok(gap.lostSeconds !== null && gap.lostSeconds < 0.1)
+      assert.match(describeGap(gap), /late but is complete/)
+    }
+  })
+
   it('finds a gap in which the CPU slept and the monotonic clock stood still', () => {
     const phone = new Phone()
     phone.run(2_000)
@@ -178,12 +199,23 @@ describe('capture stats', () => {
     assert.match(describeSegment(background), /NO audio callbacks/)
   })
 
+  it('gives no percentage for a moment in the background', () => {
+    const phone = new Phone()
+    phone.run(3_000)
+    phone.stats.recordAppState(phone.now, 'background')
+    phone.wait(20)
+    phone.callback()
+    phone.stats.recordAppState(phone.now, 'active')
+    assert.equal(describeSegment(phone.snapshot().segments[1]!), 'too short to tell')
+  })
+
   it('does not count a pause from the notification as a failure', () => {
     const phone = new Phone()
     phone.run(2_000)
     phone.stats.recordPaused(phone.now, true)
     phone.wait(20_000)
     assert.equal(phone.snapshot().health, 'paused')
+    assert.equal(phone.snapshot().segments[0]?.maxQuietMs, 100)
     phone.stats.recordPaused(phone.now, false)
     phone.run(6_000)
     const result = phone.snapshot()
@@ -191,6 +223,7 @@ describe('capture stats', () => {
     assert.equal(result.maxGapMs, 100)
     assert.equal(result.gapsOverThreshold, 0)
     assert.equal(result.gaps[0]?.paused, true)
+    assert.equal(result.segments[0]?.maxQuietMs, 100)
     assert.match(describeSegment(result.segments[0]!), /audio for 100%/)
   })
 

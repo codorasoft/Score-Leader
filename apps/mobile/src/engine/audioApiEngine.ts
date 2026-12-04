@@ -95,7 +95,11 @@ export class AudioApiEngine implements CaptureEngine {
       `available inputs: ${kinds(devices.availableInputs)}`,
     ]
     if (Platform.OS === 'ios') parts.push(`output: ${kinds(devices.currentOutputs)}`)
-    else parts.push(`notification: ${(await RecordingNotificationManager.isActive()) ? 'shown' : 'not shown'}`)
+    else {
+      // Android does not say which output is in use. The list still shows whether a headset is there and in which mode.
+      parts.push(`available outputs: ${kinds(devices.availableOutputs)}`)
+      parts.push(`notification: ${(await RecordingNotificationManager.isActive()) ? 'shown' : 'not shown'}`)
+    }
     return parts.join('; ')
   }
 
