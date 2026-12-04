@@ -18,8 +18,8 @@ installed here), `RN` in `node_modules/react-native` (0.88.1).
 Use **react-native-audio-api**. From reading its source, it has every native piece this test needs: PCM buffers without a file, an
 Android microphone foreground service with a notification, the iOS background mode, interruption and route events.
 
-**On one Android phone it did the job:** 2 hours behind the locked screen, all the audio in JS, no gap. See the [results](device-test-plan.md#results).
-That is one quiet run. Twenty minutes with battery saver on and a timer ringing went as well, and so did four minutes behind a video app and the browser. Calls, Bluetooth, other phones and
+**On one Android phone it did the job:** 2 hours and then almost 5 hours with the phone left alone and locked, all the audio in JS, no gap. See the [results](device-test-plan.md#results).
+Twenty minutes with battery saver on and a timer ringing went as well, and so did four minutes behind a video app and the browser. Calls, Bluetooth, other phones and
 everything on an iPhone are open.
 
 **No Kotlin or Swift of our own is needed to run the experiment.** Whether some is needed for the product is **unknown**, and it depends on
@@ -115,7 +115,7 @@ A lost callback cannot be found from the library's own timestamps: `when` is the
 | How it shows | As `interruption` / `duck` events when audio focus is lost, and as zeros in the audio. The call always gets the microphone ([rules](https://developer.android.com/media/platform/sharing-audio-input)) | As an `interruption` event, then no callbacks until the session is back |
 | Who resumes | Nothing was stopped, so there is nothing to resume | The library restarts recording when the interruption ends, and tries again when the app comes to the front (RNAA `SystemNotificationManager.mm`) |
 | Cost | Focus is what makes other apps' music quieter. The library offers no other way to hear about interruptions | None |
-| Weak point | When another app starts music, focus is gone for good: the interruption never "ends" while audio still arrives, and a later call sends no event. **Phone:** exactly that, behind a video. A timer that rings only borrows the focus, and its end did come. The banner therefore leaves the interruption out while audio arrives. Trust the audio numbers, not this flag | "Ended" does not always come |
+| Weak point | When another app starts music, focus is gone for good: the interruption never "ends" while audio still arrives, and a later call sends no event. **Phone:** exactly that, behind a video. A timer that rings only borrows the focus, and its end did come. So did the end of two short interruptions of unknown cause in the long run. The banner therefore leaves the interruption out while audio arrives. Trust the audio numbers, not this flag | "Ended" does not always come |
 
 Not exposed to JS by the library, and not found in its source:
 
@@ -178,7 +178,7 @@ and its config plugin.
 | Work without a screen: timers, retries, uploads | Already known from source: JS timers stop on Android behind the lock screen | Drive the work from audio callbacks, use a headless task, or go native |
 | Speech recognition on the phone during the match | Not part of this test | Very likely a native library. A separate decision |
 
-**So far:** on one Android phone none of these gaps showed in 2 quiet hours, with battery saver, behind a timer or behind other apps, so nothing calls for native code yet.
+**So far:** on one Android phone none of these gaps showed in two long runs of 2 and almost 5 hours, with battery saver, behind a timer or behind other apps, so nothing calls for native code yet.
 
 **Inference:** if the locked-screen tests pass, the first version can stay in TypeScript, and Android's `isClientSilenced` is the first native addition worth having.
 If they fail, the second column says which side to build natively. Writing both modules now would be work without evidence.

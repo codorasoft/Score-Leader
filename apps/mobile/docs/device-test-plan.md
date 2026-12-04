@@ -1,7 +1,7 @@
 # Testing on real phones
 
-**Status: started.** One phone, a Samsung Galaxy A23, passed the [first runs](#results) behind the locked screen. Everything else in the matrix is not run, and nothing on an iPhone, so the
-question of this plan is **not answered yet**. The release build was also used on an Android emulator, with [these results](#what-the-emulator-showed). They do not count towards a pass.
+**Status: started.** One phone, a Samsung Galaxy A23, passed every [run](#results) it was given: two long ones behind the locked screen, one with battery saver and a timer, one behind other apps.
+Most of the matrix is not run, and nothing on an iPhone, so the question of this plan is **not answered yet**. The release build was also used on an Android emulator, with [these results](#what-the-emulator-showed). They do not count towards a pass.
 
 ## Build it
 
@@ -216,12 +216,13 @@ Add a row for every run. Leave nothing out, least of all the failures. **Tests t
 | 2026-12-04 | 4, 5 | The same | Release | Off | **100% of 7421 s (2 h 3 min 41 s)** | **0.1 s** | None | 0 of 7421 | **Pass** | See below |
 | 2026-12-04 | 7 (part) | The same | Release | Off | 100% of 255.9 s | 0.1 s | None | 0 of 255 | Pass | Only a video app and the browser, no camera and no chat app. See [below](#the-shorter-runs) |
 | 2026-12-04 | 8, 15 | The same | Release | **On** | 100% of 1202.7 s, about 19 min of it locked | 0.1 s | None | 0 of 1202 | Pass | A 5-minute timer rang behind the lock screen. See [below](#the-shorter-runs) |
+| 2026-12-04, into the 5th | 5 | The same | Release | Off | **100% of 16982.7 s (4 h 43 min)** | **0.1 s** | None | 0 of 16981 | **Pass** | See [below](#the-second-long-run) |
 | 2026-12-04 | 11, 12 | The same | | | | | | | Not run | The phone had no SIM card, so it could not be called. A call over the internet was not used instead, it is a different test |
 | | 16, 17 | | | | | | | | Not run | Not known whether there is a headset to test with |
 | | 2, 6, 9, 10, 13, 14, 18 to 23 | | | | | | | | Not run | |
 | | All | iPhone | | | | | | | Not run | |
 
-About the long run:
+### The first long run
 
 - The phone was left alone, locked once, unplugged, with Samsung's own battery settings as they were ("battery optimised"). adb over Wi-Fi was connected and used about every 10 minutes, and more often
   for some 15 minutes in the middle. That can keep a phone more awake than it would be in a pocket.
@@ -254,7 +255,24 @@ Same evening, same installed build, unplugged, "battery optimised". The owner pr
 - Battery: 54% at the start and at the end, in whole percents.
 - On Stop the service ended within the same second (system log). What the banner said was not noted.
 
-Those two were each run once. The long run is test 5 once, on one phone. The plan asks for three times in a row, on three kinds of phone, and test 6 with locking and unlocking as a coach would.
+### The second long run
+
+21:33:22 to 02:16:39, 4 h 43 min 17 s, the same evening and the same installed build, unplugged, "battery optimised", battery saver off.
+
+- 169965 callbacks, 16996.5 s of audio in 16996.9 s. No gap over 0.5 s, no zeros. The two clocks agree, so the CPU did not sleep. The report keeps the last 240 minutes: 600 callbacks in every full one.
+- The owner had been asked to lock the phone and leave it on a table. That it was locked all the time is the owner's word, the report only knows that the app was in the background. Nobody wrote down
+  whether Android was in Doze. The phone was not reachable over adb at the start, and reachable again about half an hour later.
+- The app was in front twice, for 0.2 s or less, at 22:20:32 and 22:34:19. The longest stretch in the background without a break was 13339.3 s (3 h 42 min).
+- **Two interruptions**, from 22:20:17 to 22:20:32 and from 22:34:07 to 22:34:18. Something on the phone borrowed the sound and gave it back (`onAudioFocusChange: -2`, then `1`); the two moments in front came right
+  after that. **What it was is not known.** They show that such an interruption ends by itself and costs nothing: 600 callbacks and no zeros in each of the minutes they touch.
+- The room was quiet: the loudest moment of a minute was -44.7 dBFS in the median of those 240 minutes, and never all zeros.
+- Battery: 54% at the start, 49% at the end, in whole percents.
+- On Stop the service ended within the same second (system log). What the banner said was not noted.
+
+### What is still missing for a "yes"
+
+Test 5 has passed twice on this phone, and not in a pocket. The rule [above](#what-counts-as-a-pass) asks for tests 5 **and 6** three times in a row, on three kinds of phone. Test 6, locking and unlocking as a coach would during a whole match,
+has not been run at all. The battery saver run is too short to count as test 5. So the rule is not met, on this phone either.
 
 ## What the emulator showed
 

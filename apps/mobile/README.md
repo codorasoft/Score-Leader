@@ -4,7 +4,7 @@ A throwaway app with one question: can a coach press Start, lock the phone, and 
 receiving microphone audio for a whole match?
 
 **First answer, from one phone:** on a Samsung Galaxy A23 (Android 14) the release build received all the audio behind the locked
-screen, in one run of 2 hours. That was on 2026-12-04, with nothing going on: no call, no Bluetooth, no battery saver. **The
+screen, in runs of 2 hours and almost 5 hours, and in 20 minutes with battery saver on. That was on 2026-12-04, with no call and no Bluetooth. **The
 question is still open.** The [test plan](docs/device-test-plan.md#results) asks for more runs, more phones and an iPhone, and most of its tests are
 not run. The release build was also used on an Android 16 emulator. The iPhone app
 compiles for the simulator, and nobody has ever started it.
