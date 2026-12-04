@@ -15,6 +15,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tests/tsconfig.json",
     "lint": "oxlint --deny-warnings",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/**/*.check.ts\"",
+    "test:locked": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/locked-screen-test.ts",
     "check": "npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {
