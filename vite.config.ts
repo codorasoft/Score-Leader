@@ -1,10 +1,16 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { configDefaults } from 'vitest/config'
 
 export default defineConfig({
   // The Vercel–Supabase integration provides NEXT_PUBLIC_* names; only public values use that prefix
   envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
+  // The mobile app lives in apps/ with its own tooling. Nothing in there may reach the web app's dev server
+  // (its file watcher and its dependency scan, which would otherwise read every *.html in the repo), its
+  // tests or its CSS. The matching rules are in package.json and .oxlintrc.json (lint) and src/index.css (Tailwind).
+  optimizeDeps: { entries: ['index.html'] },
+  server: { watch: { ignored: ['**/apps/**'] } },
   plugins: [
     react(),
     VitePWA({
@@ -34,5 +40,6 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     globals: true,
+    exclude: [...configDefaults.exclude, 'apps/**'],
   },
 } as Parameters<typeof defineConfig>[0])
