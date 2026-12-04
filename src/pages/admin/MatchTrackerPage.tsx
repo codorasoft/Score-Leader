@@ -39,7 +39,8 @@ import { MatchConfirmDialog } from '../../components/MatchConfirmDialog'
 import { PenaltyShootout } from '../../components/PenaltyShootout'
 import { outbox, newId } from '../../lib/pitchOutbox'
 import { serverNowIso } from '../../lib/serverClock'
-import { goalOps, ownGoalOps, cardOps, interceptionOps, swapOps, undoOps } from '../../utils/pitchOps'
+import type { OutboxOp } from '../../lib/outbox'
+import { goalOps, ownGoalOps, cardOps, interceptionOps, swapOps, undoOps, aboutOps } from '../../utils/pitchOps'
 import type { Match, Team } from '../../lib/types'
 import PageSkeleton from '../../components/PageSkeleton'
 import LoadFailed from '../../components/LoadFailed'
@@ -358,9 +359,9 @@ export default function MatchTrackerPage() {
       period: 5, timer_status: 'stopped' as const, timer_started_at: null,
       ...(unrecorded ? { timer_elapsed_seconds: timer.elapsed, period_seconds: [...match.period_seconds, timer.elapsed] } : {}),
     }
-    const outcome = await outbox.runOrQueue({
-      id: newId(), kind: 'update', table: 'matches', match: { id: match.id }, values: changes,
-    }, { owner: league.owner_id, league: league.id })
+    const op: OutboxOp = { id: newId(), kind: 'update', table: 'matches', match: { id: match.id }, values: changes }
+    const about = aboutOps([op], { match, players, events, now: serverNowIso() })
+    const outcome = await outbox.runOrQueue(op, { owner: league.owner_id, league: league.id, about })
     // A settled tie can enter penalties offline. If the queued update is later refused,
     // the normal reload restores the server's period and the regulation controls.
     if (outcome !== 'failed') setMatch((m) => m && { ...m, ...changes })

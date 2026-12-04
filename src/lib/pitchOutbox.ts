@@ -1,6 +1,8 @@
 import { supabase } from './supabase'
 import { canStillWork, createOutbox, type Login } from './outbox'
 import { originsOf } from './outboxOrigins'
+import { quietSignal } from './reportingFetch'
+import { OUTBOX_KEY } from './savedChanges'
 import { withNetworkToastsMuted } from './toast'
 
 type Row = Record<string, unknown>
@@ -34,7 +36,38 @@ const login = async (): Promise<Login | null> => {
 const as = <Q extends { setHeader: (name: string, value: string) => Q }>(query: Q, token?: string) =>
   token ? query.setHeader('Authorization', `Bearer ${token}`) : query
 
-// The outbox tries again by itself, so a question that fails is not repeated by the client meanwhile
+// The app open in two tabs (or in one and on the home screen) has the same changes waiting in each:
+// only one sends at a time. If another tab holds the lock too long (a browser can freeze a tab in the
+// background), or the browser has no locks, this one goes on alone.
+const LOCK_MS = 10_000
+const exclusive = async <T>(run: () => Promise<T>): Promise<T> => {
+  if (!navigator.locks) return run()
+  const tooLong = new AbortController()
+  const timer = setTimeout(() => tooLong.abort(), LOCK_MS)
+  let result: Promise<T> | undefined
+  const start = () => { clearTimeout(timer); return result = run() }
+  try {
+    return await navigator.locks.request('scoreleader.outbox', { signal: tooLong.signal }, start)
+  } catch { return result ?? run() }
+}
+
+// A question to the server on the outbox's own account: it tries again by itself, so one that fails
+// is neither repeated by the client meanwhile nor shown as a failed save
+const ask = (table: string, columns: string, token?: string) =>
+  as(supabase.from(table).select(columns).abortSignal(quietSignal()).retry(false), token)
+
+// Some ids can make the server refuse the whole question: one that isn't an id, or too many of them
+// for one address. Then each half is asked on its own, so the rest still gets an answer.
+const rowsOf = async (table: string, columns: string, ids: string[], token?: string): Promise<Row[]> => {
+  const { data, error, status } = await withNetworkToastsMuted(() => ask(table, columns, token).in('id', ids))
+  if (!error) return data as unknown as Row[]
+  if (canStillWork(status)) throw error
+  const half = Math.ceil(ids.length / 2)
+  return ids.length === 1 ? [] : [
+    ...await rowsOf(table, columns, ids.slice(0, half), token), ...await rowsOf(table, columns, ids.slice(half), token),
+  ]
+}
+
 export const outbox = createOutbox({
   ...storageSettings,
   isOnline: () => navigator.onLine !== false,
@@ -47,15 +80,12 @@ export const outbox = createOutbox({
     }),
   },
   exists: async (table, match, token) => {
-    const { data, error } = await withNetworkToastsMuted(() => as(supabase.from(table).select('*').match(match).retry(false), token))
+    const { data, error } = await withNetworkToastsMuted(() => ask(table, '*', token).match(match))
     if (error) throw error
     return data.length > 0
   },
-  findOrigins: (ops, { token }) => originsOf(ops, async (table, columns, ids) => {
-    const { data, error, status } = await withNetworkToastsMuted(() => as(supabase.from(table).select(columns).in('id', ids).retry(false), token))
-    if (error && canStillWork(status)) throw error
-    return (data ?? []) as unknown as Row[]
-  }),
+  findOrigins: (ops, { token }) => originsOf(ops, (table, columns, ids) => rowsOf(table, columns, ids, token)),
+  exclusive,
 })
 
 // Send waiting changes as soon as the phone is back online, and keep retrying while any wait
@@ -69,6 +99,8 @@ if (typeof window !== 'undefined') {
   const sendWaiting = () => { if (outbox.pending().length > 0) send() }
 
   window.addEventListener('online', send)
+  // Another tab has sent, recorded or dismissed something
+  window.addEventListener('storage', (e) => { if (e.key?.startsWith(OUTBOX_KEY)) outbox.reread() })
   // Changes that waited for a login go as soon as there is one. Deferred: the auth client must
   // not be called from inside its own callback.
   let account: string | null | undefined

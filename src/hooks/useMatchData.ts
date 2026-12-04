@@ -5,6 +5,8 @@ import { overlayPending } from '../lib/outboxOverlay'
 import { fetchSession, type SessionData } from '../lib/sessionData'
 import type { OutboxOp } from '../lib/outbox'
 import { scoreFromGoals } from '../utils/matchEdit'
+import { aboutOps } from '../utils/pitchOps'
+import { serverNowIso } from '../lib/serverClock'
 import type { Match, Session, Team, Player, MatchEvent, TeamPlayer } from '../lib/types'
 
 // The match screen's data: the match and its session from the server, with the changes still
@@ -155,7 +157,7 @@ export function useMatchData(sessionId: string | undefined, matchId: string | un
     setTeamPlayers(shown.teamPlayers)
     // Register the goal, assist and score together. The drain subscription above
     // refreshes once the whole action finishes, including after a server refusal.
-    await outbox.runBatchOrQueue(ops, { owner, league: leagueId })
+    await outbox.runBatchOrQueue(ops, { owner, league: leagueId, about: aboutOps(ops, { match, players, events, now: serverNowIso() }) })
   }
 
   const current = stateKey === key

@@ -143,3 +143,68 @@ it('shows an account its own waiting and refused changes, and of another account
   expect(screen.queryByRole('status')).not.toBeInTheDocument()
   expect(screen.getByText(held)).toBeInTheDocument()
 })
+
+describe('the list of refused changes', () => {
+  const refusal = { error: { message: 'violates foreign key constraint', code: '23503' }, status: 409 }
+  const about = { match: 'm1', number: 3, at: '2026-12-01T19:30:00Z', names: { p1: 'Sami' } }
+  const goal = (id: string) => ({ id, kind: 'insert' as const, table: 'match_events', row: { id, event_type: 'goal', player_id: 'p1', elapsed_seconds: 65 } })
+  const refusing = (storage = memoryStorage()) => createOutbox({
+    client: { from: () => ({ insert: vi.fn().mockResolvedValue(refusal), update: vi.fn(), delete: vi.fn() }) } as never,
+    storage, isOnline: () => true, login: async () => ({ account: 'ann' }),
+  })
+
+  it('says what it was, when, in which match and why, with the details for support', async () => {
+    const outbox = refusing()
+    await outbox.runOrQueue(goal('g1'), { owner: 'ann', league: 'L1', about })
+    render(<SyncStatus outbox={outbox} owner="ann" />)
+    const item = screen.getByRole('listitem')
+    expect(item).toHaveTextContent('⚽ Goal — Sami')
+    expect(item).toHaveTextContent('01:05')
+    expect(item).toHaveTextContent(/Match #3 · .*Dec.* · Something it needs was changed or deleted on the server\./)
+    expect(screen.getByRole('alert')).toHaveTextContent('OK removes this list from this phone.')
+    expect(screen.getByText('Details for support').parentElement).toHaveTextContent('violates foreign key constraint')
+  })
+
+  it('is in Arabic for an Arabic coach', async () => {
+    const outbox = refusing()
+    await outbox.runOrQueue(goal('g1'), { owner: 'ann', league: 'L1', about })
+    await outbox.runOrQueue(goal('g2'), { owner: 'ann', league: 'L1', about })
+    await inArabic(() => {
+      const { unmount } = render(<SyncStatus outbox={outbox} owner="ann" />)
+      expect(screen.getByRole('alert')).toHaveTextContent('تعذّر إرسال تغييرين محفوظين')
+      expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('⚽ هدف — Sami')
+      expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('مباراة #3')
+      unmount()
+    })
+  })
+
+  it('says when there was no room to keep it', async () => {
+    const stored = memoryStorage()
+    const outbox = refusing({ getItem: stored.getItem, setItem: () => { throw new Error('Quota exceeded') } })
+    await outbox.runOrQueue(goal('g1'), { owner: 'ann', league: 'L1', about })
+    render(<SyncStatus outbox={outbox} owner="ann" />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Note it down before you close this page')
+    expect(screen.getByRole('listitem')).toHaveTextContent('⚽ Goal — Sami')
+  })
+
+  it('OK removes only what was on the screen', async () => {
+    const storage = memoryStorage()
+    const outbox = refusing(storage)
+    await outbox.runOrQueue(goal('g1'), { owner: 'ann', league: 'L1', about })
+    render(<SyncStatus outbox={outbox} owner="ann" />)
+    await refusing(storage).runOrQueue(goal('g2'), { owner: 'ann', league: 'L1', about: { ...about, names: { p1: 'Omar' } } })
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringContaining('Omar')])
+  })
+
+  it('a number left by an older version is still shown, without a list', () => {
+    const storage = memoryStorage()
+    storage.setItem('scoreleader.outbox.rejected', '2')
+    render(<SyncStatus outbox={refusing(storage)} owner="ann" />)
+    expect(screen.getByRole('alert')).toHaveTextContent('2 saved changes could not be sent')
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})

@@ -12,3 +12,10 @@ export function parseChanges(raw: string | null): { id: string; owner?: string }
 export function savedChanges() {
   try { return parseChanges(localStorage.getItem(OUTBOX_KEY)) } catch { return [] }
 }
+
+// The changes the server refused, until their account has seen them
+export const refusedKey = (owner?: string) => `${OUTBOX_KEY}.refused${owner ? `.${owner}` : ''}`
+
+export function hasRefused(owner?: string) {
+  try { return parseChanges(localStorage.getItem(refusedKey(owner))).length > 0 } catch { return false }
+}

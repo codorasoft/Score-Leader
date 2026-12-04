@@ -484,6 +484,15 @@
     "rejected_other": "{{count}} saved changes could not be sent — the server refused them.",
     "rejectedCheck": "Check the score and the timeline, and enter anything missing again.",
     "rejectedOk": "OK",
+    "refusedOkHint": "OK removes this list from this phone.",
+    "refusedUnsaved": "There is no room to keep this list on this phone. Note it down before you close this page.",
+    "refusedGone": "Something it needs was changed or deleted on the server.",
+    "refusedOther": "The server did not accept it.",
+    "refusedUndo": "↶ Undo: {{what}}",
+    "refusedPeriodEnd": "⏹ End of the period",
+    "refusedScore": "Score change",
+    "refusedChange": "Change in the match",
+    "refusedDetails": "Details for support",
     "endBlocked": "Waiting for signal: the saved changes must be sent before this match can end."
   },
   "records": {

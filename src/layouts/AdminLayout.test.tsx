@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'
@@ -18,7 +18,11 @@ vi.mock('../contexts/MyLeaguesContext', () => ({
 vi.mock('../components/TodayReminder', () => ({ default: () => <div data-testid="today-reminder" /> }))
 vi.mock('../lib/push', () => ({ keepPushRight: vi.fn(async () => {}) }))
 const outboxLoaded = vi.hoisted(() => vi.fn())
-vi.mock('../lib/pitchOutbox', () => { outboxLoaded(); return {} })
+vi.mock('../lib/pitchOutbox', async () => {
+  outboxLoaded()
+  const { createOutbox } = await import('../lib/outbox')
+  return { outbox: createOutbox({ client: {} as never, storage: localStorage, isOnline: () => false }) }
+})
 
 import { keepPushRight } from '../lib/push'
 import AdminLayout from './AdminLayout'
@@ -163,5 +167,23 @@ it('loads the match outbox on any page when changes wait to be sent, and only th
   try {
     renderAt('/admin/eagles/home')
     await waitFor(() => expect(outboxLoaded).toHaveBeenCalled())
+  } finally { localStorage.clear() }
+})
+
+it("shows on any page what the server refused of this league's owner, except where the match screen does", async () => {
+  const refused = (id: string) => JSON.stringify([{ id, at: '2026-12-01T19:30:00Z', status: 409, code: '23503', ops: [{ id, kind: 'insert', table: 'match_events', row: { id } }] }])
+  localStorage.setItem('scoreleader.outbox.refused.someone-else', refused('other'))
+  try {
+    renderAt('/admin/eagles/home')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    cleanup()
+    localStorage.setItem('scoreleader.outbox.refused.u1', refused('mine'))
+    renderAt('/admin/eagles/home')
+    expect(await screen.findByRole('alert')).toHaveTextContent('1 saved change could not be sent')
+    cleanup()
+    renderAt('/admin/eagles/sessions/s1/match/m1')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   } finally { localStorage.clear() }
 })

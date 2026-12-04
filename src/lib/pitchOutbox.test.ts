@@ -212,13 +212,27 @@ describe('a write the server did not make', () => {
     expect(tab.outbox.rejected('ann')).toBe(1)
   })
 
-  it('is reported when the account has been disabled: a delete that removed nothing', async () => {
+  // Refused everything, or changing no rows, until it is enabled again: nothing is lost meanwhile
+  it.each([undoCard('u1'), goal('g1', 'mA'), score('s1', 'mA')])('waits while the account is disabled, and goes when it is enabled again (%#)', async (op) => {
     const tab = await openTab()
     await tab.signIn('ann')
     server.accounts.ann.disabled = true
+    expect(await tab.outbox.runOrQueue(op, ann)).toBe('queued')
+    expect(events()).toEqual(['card'])
+    expect(tab.outbox.pending('ann').map((waiting) => waiting.id)).toEqual([op.id])
+    expect(tab.outbox.rejected('ann')).toBe(0)
+    server.accounts.ann.disabled = false
+    expect(await tab.outbox.flush('ann')).toBe(true)
+    expect(server.writes().at(-1)).toMatchObject({ user: 'ann' })
+  })
+
+  it('is reported with the league gone: there is nobody left to wait for', async () => {
+    const tab = await openTab()
+    await tab.signIn('ann')
+    server.tables.leagues = server.tables.leagues.filter((l) => l.id !== 'LA')
+    server.tables.match_events = []
     expect(await tab.outbox.runOrQueue(undoCard('u1'), ann)).toBe('failed')
-    expect(events()).toContain('card')
-    expect(tab.outbox.rejected('ann')).toBe(1)
+    expect(tab.outbox.refused('ann')).toMatchObject([{ id: 'u1', status: 204, ops: [{ id: 'u1' }] }])
   })
 
   it('is not confused with a retry of one whose answer was lost', async () => {
@@ -245,6 +259,48 @@ describe('a write the server did not make', () => {
     const swap: OutboxOp = { id: 'w1', kind: 'update', table: 'team_players', match: { player_id: 'p1', team_id: 't1' }, values: { team_id: 't2' } }
     expect(await tab.outbox.runOrQueue(swap, ann)).toBe('failed')
     expect(tab.outbox.rejected('ann')).toBe(1)
+  })
+})
+
+describe('another open tab', () => {
+  it('sends, records and dismisses: this one follows without a reload', async () => {
+    const tab = await openTab()
+    await tab.signIn('ann')
+    goOnline(false)
+    await tab.outbox.runOrQueue(goal('g1', 'mA'), ann)
+    const change = vi.fn()
+    tab.outbox.subscribe(change)
+    // As the other tab leaves it: refused
+    const refused = [{ id: 'op-g1', at: '2026-12-01T19:30:00Z', status: 409, ops: saved() }]
+    localStorage.setItem(`${KEY}.refused.ann`, JSON.stringify(refused))
+    localStorage.setItem(KEY, '[]')
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY }))
+    expect(change).toHaveBeenCalled()
+    expect(tab.outbox.pending('ann')).toEqual([])
+    expect(tab.outbox.refused('ann')).toEqual(refused)
+    change.mockClear()
+    window.dispatchEvent(new StorageEvent('storage', { key: 'something-else' }))
+    expect(change).not.toHaveBeenCalled()
+  })
+
+  it.each(['no such thing as locks', 'another tab holding the lock without end', 'locks that are refused'])('a goal still goes out with %s', async (kind) => {
+    const tab = await openTab()
+    await tab.signIn('ann')
+    const request = vi.fn((_: string, { signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+      if (kind === 'locks that are refused') reject(new Error('SecurityError'))
+      signal.addEventListener('abort', () => reject(signal.reason))
+    }))
+    Object.defineProperty(navigator, 'locks', { value: kind === 'no such thing as locks' ? undefined : { request }, configurable: true })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const sent = tab.outbox.runOrQueue(goal('g1', 'mA'), ann)
+      await vi.advanceTimersByTimeAsync(25_000)
+      expect(await sent).toBe('sent')
+    } finally {
+      vi.useRealTimers()
+      Reflect.deleteProperty(navigator, 'locks')
+    }
+    expect(events()).toContain('g1')
   })
 })
 
@@ -357,6 +413,24 @@ describe('changes saved without an owner', () => {
     goOnline(true)
     expect(await tab.outbox.flush('ann')).toBe(true)
     expect(events()).toContain('g1')
+  })
+
+  it('are placed even next to one whose id makes the server refuse the question', async () => {
+    signedInElsewhere('ann')
+    oldAppSaves(goal('bad', 'not-an-id'), goal('g1', 'mA'), score('s1', 'mA'), goal('g2', 'mA2'))
+    server.before = (call) => {
+      if (call.method === 'GET' && call.table === 'matches' && call.query.includes('not-an-id')) {
+        return new Response(JSON.stringify({ code: '22P02', message: 'invalid input syntax for type uuid' }), { status: 400 })
+      }
+    }
+    const tab = await openTab()
+    const { onToast } = await import('./toast')
+    const toast = vi.fn()
+    onToast(toast)
+    expect(await tab.outbox.flush('ann')).toBe(true)
+    expect(events()).toEqual(['card', 'g1', 'g2'])
+    expect(saved().map((op) => op.id)).toEqual(['op-bad'])
+    expect(toast).not.toHaveBeenCalled()
   })
 
   it('that nobody can place stay on the phone, hold nothing up and are not called refused', async () => {

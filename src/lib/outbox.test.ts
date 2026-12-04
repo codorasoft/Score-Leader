@@ -233,15 +233,17 @@ describe('durable sends and match completion', () => {
     expect(createOutbox({ client, storage, isOnline: () => false }).pending()).toEqual([])
   })
 
-  it('keeps another open tab’s unsent goal when this tab sends its own change', async () => {
+  it('keeps another open tab’s unsent goal when this tab sends its own change: it goes first', async () => {
     const storage = memoryStorage()
-    const client = fakeClient([]).client
+    const { client, calls } = fakeClient([])
     const offline = () => createOutbox({ client, storage, isOnline: () => false })
     const first = offline()
     const second = createOutbox({ client, storage, isOnline: () => true })
     await first.runOrQueue(goal('still-waiting'))
+    expect(first.pending()).toEqual([goal('still-waiting')])
     expect(await second.runOrQueue(goal('delivered'))).toBe('sent')
-    expect(offline().pending()).toEqual([goal('still-waiting')])
+    expect(calls).toEqual(['insert match_events still-waiting', 'insert match_events delivered'])
+    expect(offline().pending()).toEqual([])
   })
 
   it('concurrent flushes wait for the in-flight request without sending it twice', async () => {
@@ -438,5 +440,204 @@ describe('several accounts on one phone', () => {
     box.reread()
     expect(await box.flush('ann')).toBe(true)
     expect(calls).toEqual(['insert match_events g1'])
+  })
+})
+
+describe('what the server refused', () => {
+  const REFUSED = { error: { message: 'violates foreign key constraint', code: '23503' }, status: 409 }
+  const ann = { owner: 'ann', league: 'LA' }
+  const score: OutboxOp = { id: 's1', kind: 'update', table: 'matches', values: { team1_score: 1 }, match: { id: 'm1' } }
+  const REFUSED_KEY = 'scoreleader.outbox.refused.ann'
+  const inStorage = (storage: ReturnType<typeof memoryStorage>, key: string) => JSON.parse(storage.getItem(key) ?? '[]').map((item: { id: string }) => item.id)
+
+  function phone(results: Result[] = [], storage = memoryStorage()) {
+    const { client, calls } = fakeClient(results)
+    const open = () => createOutbox({ client, storage, isOnline: () => true, login: async () => ({ account: 'ann' }) })
+    return { calls, storage, open }
+  }
+
+  it('is kept whole, with the reason, also after a reload, and never sent again by itself', async () => {
+    const { calls, open } = phone([REFUSED])
+    const about = { match: 'm1', number: 2, at: '2026-12-01T19:30:00Z', names: { p1: 'Sami' } }
+    expect(await open().runBatchOrQueue([goal('g1'), score], { ...ann, about })).toBe('failed')
+    const reloaded = open()
+    expect(reloaded.refused('ann')).toEqual([{
+      id: 'op-g1', at: expect.any(String), status: 409, code: '23503', message: 'violates foreign key constraint',
+      ops: [{ ...goal('g1'), ...ann, about }, { ...score, ...ann, about, dependsOn: 'op-g1' }],
+    }])
+    expect(reloaded.keepsRefused('ann')).toBe(true)
+    expect(await reloaded.flush('ann')).toBe(true)
+    expect(calls).toEqual(['insert match_events g1'])
+  })
+
+  it('is neither shown to another account nor dismissed by it', async () => {
+    const { open } = phone([REFUSED])
+    const box = open()
+    await box.runOrQueue(goal('g1'), ann)
+    expect(box.refused('ben')).toEqual([])
+    box.dismissRejected('ben')
+    expect(open().refused('ann')).toHaveLength(1)
+  })
+
+  it('is never in neither place: an app closed while it is moved has it once, and does not send it again', async () => {
+    const stored = memoryStorage()
+    const writes: string[] = []
+    let closed = false
+    const storage = {
+      getItem: stored.getItem,
+      setItem: (key: string, value: string) => {
+        if (closed) throw new Error('closed')
+        writes.push(key)
+        stored.setItem(key, value)
+        if (key === REFUSED_KEY) closed = true
+      },
+    }
+    const { calls, open } = phone([REFUSED], storage)
+    await open().runBatchOrQueue([goal('g1'), score], ann)
+    expect(writes.at(-1)).toBe(REFUSED_KEY)
+    expect(inStorage(stored, 'scoreleader.outbox')).toEqual(['op-g1', 's1'])
+
+    const { calls: later, open: reopen } = phone([], stored)
+    const reloaded = reopen()
+    expect(reloaded.pending('ann')).toEqual([])
+    expect(reloaded.refused('ann')).toHaveLength(1)
+    expect(await reloaded.flush('ann')).toBe(true)
+    reloaded.dismissRejected('ann')
+    expect(await reloaded.flush('ann')).toBe(true)
+    expect([...calls, ...later]).toEqual(['insert match_events g1'])
+    expect(inStorage(stored, 'scoreleader.outbox')).toEqual([])
+  })
+
+  it('with the storage full, stays on the screen and in the saved queue until there is room for it', async () => {
+    const stored = memoryStorage()
+    let full = true
+    const storage = {
+      getItem: stored.getItem,
+      setItem: (key: string, value: string) => {
+        if (full && key === REFUSED_KEY) throw new Error('Quota exceeded')
+        stored.setItem(key, value)
+      },
+    }
+    const { calls, open } = phone([REFUSED, REFUSED], storage)
+    const box = open()
+    expect(await box.runOrQueue(goal('g1'), ann)).toBe('failed')
+    expect([box.refused('ann').length, box.rejected('ann'), box.keepsRefused('ann'), box.pending('ann').length]).toEqual([1, 1, false, 0])
+    expect(inStorage(stored, 'scoreleader.outbox')).toEqual(['op-g1'])
+    expect(await box.flush('ann')).toBe(true)
+    expect(calls).toHaveLength(1)
+
+    full = false
+    await box.runOrQueue(goal('g2'), ann) // refused as well
+    expect(inStorage(stored, REFUSED_KEY)).toEqual(['op-g1', 'op-g2'])
+    expect(inStorage(stored, 'scoreleader.outbox')).toEqual([])
+    expect(box.keepsRefused('ann')).toBe(true)
+  })
+
+  it('with the storage blocked, stays until it is dismissed', async () => {
+    const blocked = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } }
+    const box = phone([REFUSED], blocked as never).open()
+    await box.runOrQueue(goal('g1'), ann)
+    expect([box.refused('ann').length, box.keepsRefused('ann')]).toEqual([1, false])
+    box.dismissRejected('ann')
+    expect(box.refused('ann')).toEqual([])
+    expect(await box.flush('ann')).toBe(true)
+  })
+
+  it('refused after the list was shown is not dismissed with it', async () => {
+    const { open } = phone([REFUSED, REFUSED])
+    const box = open()
+    await box.runOrQueue(goal('g1'), ann)
+    const shown = box.refused('ann')
+    await open().runOrQueue(goal('g2'), ann) // in another tab
+    box.dismissRejected('ann', shown)
+    expect(open().refused('ann').map((item) => item.id)).toEqual(['op-g2'])
+  })
+
+  it('refused in two tabs at once is kept once, with everything that depended on it', async () => {
+    const storage = memoryStorage()
+    let answer!: (r: Result) => void
+    const slow = { from: () => ({ insert: () => new Promise<Result>((r) => { answer = r }), update: () => ({ match: vi.fn() }), delete: () => ({ match: vi.fn() }) }) }
+    const tab = (client: object) => createOutbox({ client: client as never, storage, isOnline: () => true, login: async () => ({ account: 'ann' }) })
+    const here = tab(slow)
+    const sending = here.runBatchOrQueue([goal('g1'), score], ann)
+    await vi.waitFor(() => expect(answer).toBeDefined())
+    await tab(fakeClient([REFUSED]).client).flush('ann') // without locks, the other tab sends it too
+    here.reread()
+    answer(REFUSED)
+    expect(await sending).toBe('failed')
+    expect(here.refused('ann').map((item) => item.ops.map((op) => op.id))).toEqual([['op-g1', 's1']])
+  })
+
+  it('adds to the number an older version left, which is dismissed with it', async () => {
+    const { storage, open } = phone([REFUSED])
+    storage.setItem('scoreleader.outbox.rejected', '2')
+    const box = open()
+    await box.runOrQueue(goal('g1'), ann)
+    expect(box.rejected('ann')).toBe(3)
+    box.dismissRejected('ann')
+    expect(open().rejected('ann')).toBe(0)
+  })
+
+  it('because its account is disabled, waits instead; because its league is gone, does not', async () => {
+    const state = { available: false, exists: true }
+    const { client } = fakeClient([REFUSED, REFUSED])
+    const box = createOutbox({
+      client, storage: memoryStorage(), isOnline: () => true, login: async () => ({ account: 'ann' }),
+      exists: async (_, match) => state.exists && (!('is_available' in match) || state.available),
+    })
+    expect(await box.runOrQueue(goal('g1'), ann)).toBe('queued')
+    state.exists = false
+    expect(await box.flush('ann')).toBe(false)
+    expect(box.refused('ann')).toHaveLength(1)
+  })
+})
+
+describe('two open tabs of the same account', () => {
+  const score = (n: number): OutboxOp => ({ id: `s${n}`, kind: 'update', table: 'matches', values: { team1_score: n }, match: { id: 'm1' } })
+
+  it('what one has sent meanwhile is not sent again by the other, over something newer', async () => {
+    let online = false
+    const storage = memoryStorage()
+    const { client, calls } = fakeClient([])
+    const open = () => createOutbox({ client, storage, isOnline: () => online })
+    const first = open()
+    await first.runOrQueue(score(1))
+    const forgotten = open()
+    online = true
+    await first.flush()
+    await first.runOrQueue(score(2))
+    expect(await forgotten.flush()).toBe(true)
+    expect(calls).toEqual(['update matches {"team1_score":1} {"id":"m1"}', 'update matches {"team1_score":2} {"id":"m1"}'])
+  })
+
+  it('sending at the same time take turns', async () => {
+    let online = false
+    const storage = memoryStorage()
+    const { client, calls } = fakeClient([])
+    let last: Promise<unknown> = Promise.resolve()
+    const exclusive = <T,>(run: () => Promise<T>) => { const turn = last.then(run); last = turn; return turn }
+    const open = () => createOutbox({ client, storage, isOnline: () => online, exclusive })
+    const first = open()
+    for (const n of [1, 2, 3]) await first.runOrQueue(score(n))
+    const second = open()
+    online = true
+    expect(await Promise.all([first.flush(), second.flush()])).toEqual([true, true])
+    expect(calls.map((call) => call.match(/:(\d)/)![1])).toEqual(['1', '2', '3'])
+  })
+
+  it('what the other had refused is known here too, so a match is not ended from its score', async () => {
+    const storage = memoryStorage()
+    let online = false
+    const { client } = fakeClient([{ error: { message: 'refused' }, status: 403 }])
+    const open = () => createOutbox({ client, storage, isOnline: () => online })
+    const here = open()
+    await here.runOrQueue(score(1))
+    const other = open()
+    online = true
+    await other.flush()
+    let seen = 0
+    here.subscribe(() => { seen = here.rejected() })
+    here.reread()
+    expect([seen, here.pending().length]).toEqual([1, 0])
   })
 })

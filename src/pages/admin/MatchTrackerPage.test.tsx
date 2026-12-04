@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { vi } from 'vitest'
@@ -169,10 +169,35 @@ it('keeps what it records for the league on screen and its owner', async () => {
     await user.click(screen.getByRole('button', { name: 'No assist' }))
     const saved = JSON.parse(localStorage.getItem('scoreleader.outbox')!)
     expect(saved).toHaveLength(3)
-    for (const op of saved) expect(op).toMatchObject({ owner: 'u1', league: 'L1' })
+    for (const op of saved) expect(op).toMatchObject({ owner: 'u1', league: 'L1', about: { match: 'm1', number: 1 } })
+    expect(saved.map((op: { about: { names: object } }) => op.about.names)).toEqual([{}, { p3: 'Sami' }, { p3: 'Sami' }])
     onLine.mockReturnValue(true)
     await user.click(screen.getByRole('button', { name: 'Try now' }))
     await waitFor(() => expect(m1().team2_score).toBe(1))
+  } finally { onLine.mockRestore() }
+})
+
+it('lists a goal the server refused, takes it off the score and lets the match go on', async () => {
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const user = userEvent.setup()
+  try {
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: '▶ Start' }))
+    await user.click(screen.getByRole('button', { name: '⚽ Goal' }))
+    await user.click(screen.getByRole('button', { name: 'Sami' }))
+    await user.click(screen.getByRole('button', { name: 'No assist' }))
+    expect(score().slice(0, 2)).toEqual(['0', '1'])
+    onLine.mockReturnValue(true)
+    db.errors.match_events = { message: 'violates foreign key constraint', code: '23503' }
+    await user.click(screen.getByRole('button', { name: 'Try now' }))
+    const alert = within(await screen.findByRole('alert'))
+    expect(alert.getByText(/2 saved changes could not be sent/)).toBeInTheDocument()
+    expect(alert.getByRole('listitem')).toHaveTextContent('⚽ Goal — Sami')
+    delete db.errors.match_events
+    await user.click(screen.getByRole('button', { name: 'OK' }))
+    await waitFor(() => expect(score().slice(0, 2)).toEqual(['0', '0']))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(outbox.refused('u1')).toEqual([])
   } finally { onLine.mockRestore() }
 })
 
