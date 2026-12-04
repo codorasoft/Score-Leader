@@ -12,12 +12,13 @@ describe('what the locked-screen script reads from adb', () => {
   })
 
   it('sees a running microphone service, and nothing else, as one', () => {
-    // As Android 16 prints it.
+    // As Android 16 prints it. Android 14 leaves out the 0x.
     const dump = (types: string) =>
       `  * ServiceRecord{c41480f u0 com.example.voicepoc/com.swmansion.audioapi.system.CentralizedForegroundService}
     startForegroundCount=1
     isForeground=true foregroundId=200 types=${types} foregroundNoti=Notification(channel=audio_recording4)`
     assert.equal(microphoneServiceRuns(dump('0x00000080')), true)
+    assert.equal(microphoneServiceRuns(dump('00000080')), true)
     assert.equal(microphoneServiceRuns(dump('0x00000082')), true)
     assert.equal(microphoneServiceRuns(dump('0x00000002')), false)
     assert.equal(microphoneServiceRuns('ACTIVITY MANAGER SERVICES (dumpsys activity services)\n  (nothing)'), false)

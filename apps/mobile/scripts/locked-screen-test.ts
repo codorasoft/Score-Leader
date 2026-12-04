@@ -33,15 +33,17 @@ const LOG_TAGS = [
   'ActivityManager:W',
 ]
 
+/** Only the lines about this app, the microphone and power saving: the whole dumps are about everything on the phone. */
 const QUICK_STATE = [
   'date',
   `dumpsys activity services ${APP}`,
   `cmd appops get ${APP} RECORD_AUDIO`,
   `am get-standby-bucket ${APP}`,
-  'dumpsys audio',
+  `dumpsys audio | grep -E '${APP}|silenced'`,
   'dumpsys battery',
-  'dumpsys deviceidle',
-  'dumpsys power',
+  `dumpsys deviceidle | grep -E 'mState=|mForceIdle=|mCharging=|mScreenOn=|(idle|maint): -'`,
+  `dumpsys deviceidle whitelist | grep ${APP}`,
+  `dumpsys power | grep -E "mWakefulness=|mIsPowered=|PARTIAL_WAKE_LOCK.*AudioIn"`,
 ]
 const SLOW_STATE = [
   `dumpsys activity exit-info ${APP}`,
@@ -160,7 +162,7 @@ async function run(): Promise<void> {
   for (const line of backgroundLines(report)) say(`  ${line}`)
   say('')
   say(`What this means: docs/device-test-plan.md. Everything is in ${folder}.`)
-  say('Read the files before you pass them on: the dumps name other apps on the phone and may name Bluetooth devices.')
+  say('Read the files before you pass them on: they can name other apps that used the microphone.')
 }
 
 function shellAll(commands: string[]): string {
