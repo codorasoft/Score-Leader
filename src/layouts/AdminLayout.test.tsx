@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'
@@ -17,6 +17,8 @@ vi.mock('../contexts/MyLeaguesContext', () => ({
 // The check itself has its own tests; here only that the layout carries it
 vi.mock('../components/TodayReminder', () => ({ default: () => <div data-testid="today-reminder" /> }))
 vi.mock('../lib/push', () => ({ keepPushRight: vi.fn(async () => {}) }))
+const outboxLoaded = vi.hoisted(() => vi.fn())
+vi.mock('../lib/pitchOutbox', () => { outboxLoaded(); return {} })
 
 import { keepPushRight } from '../lib/push'
 import AdminLayout from './AdminLayout'
@@ -151,4 +153,15 @@ describe('the morning notification', () => {
 it('the match screen leads back to its session', () => {
   renderAt('/admin/eagles/sessions/s1/match/m1')
   expect(screen.getByRole('link', { name: /Booking/ })).toHaveAttribute('href', '/admin/eagles/sessions/s1')
+})
+
+it('loads the match outbox on any page when changes wait to be sent, and only then', async () => {
+  renderAt('/admin/eagles/home')
+  await new Promise((r) => setTimeout(r, 0))
+  expect(outboxLoaded).not.toHaveBeenCalled()
+  localStorage.setItem('scoreleader.outbox', JSON.stringify([{ id: 'o1' }]))
+  try {
+    renderAt('/admin/eagles/home')
+    await waitFor(() => expect(outboxLoaded).toHaveBeenCalled())
+  } finally { localStorage.clear() }
 })

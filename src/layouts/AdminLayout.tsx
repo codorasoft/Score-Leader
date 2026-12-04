@@ -8,6 +8,7 @@ import TodayReminder from '../components/TodayReminder'
 import { useAdminPath, useFeature, useLeague, usePublicPath } from '../contexts/LeagueContext'
 import { useMyLeagues } from '../contexts/MyLeaguesContext'
 import { keepPushRight } from '../lib/push'
+import { savedChanges } from '../lib/savedChanges'
 
 const icon = (d: string) => (
   <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -82,6 +83,12 @@ export default function AdminLayout() {
   useEffect(() => {
     if (schedule) keepPushRight(i18n.language)
   }, [schedule, i18n.language])
+
+  // Changes that waited for their account to sign in again go out from any page, not only from a
+  // match. Without any, the outbox is left for the match screen to load.
+  useEffect(() => {
+    if (savedChanges().length > 0) import('../lib/pitchOutbox').catch(() => {})
+  }, [])
   const owned = leagues.find(l => l.id === league.id)
 
   type Tab = ReturnType<typeof activeTab>
