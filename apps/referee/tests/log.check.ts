@@ -119,10 +119,16 @@ it('keeps a command in the format that is sent, without anything to add later', 
   const match = openMatch(sql, time, { newId: () => 'id-1' })
   time.pass(5)
   match.record(START)
-  assert.deepEqual(new SqlCommandLog(sql).read('a1', 'm1'), [{
-    v: 1, commandId: 'id-1', matchId: 'm1', leagueId: 'l1', deviceId: 'phone', leaseEpoch: 1, seq: 1,
-    type: 'clock_start', payload: {}, occurredAt: '2026-12-04T17:00:05.000Z', clock: { period: 1, elapsedSeconds: 0 },
-  }])
+  time.pass(61)
+  match.record(goal('g1', 'g2'), { ...match.moment(), commandId: 'id-2' })
+  const same = { v: 1, matchId: 'm1', leagueId: 'l1', deviceId: 'phone', leaseEpoch: 1 }
+  assert.deepEqual(new SqlCommandLog(sql).read('a1', 'm1'), [
+    { ...same, commandId: 'id-1', seq: 1, type: 'clock_start', payload: {}, occurredAt: '2026-12-04T17:00:05.000Z', clock: { period: 1, elapsedSeconds: 0 } },
+    {
+      ...same, commandId: 'id-2', seq: 2, type: 'goal', payload: { playerId: 'g1', teamId: 'green', assistId: 'g2' },
+      occurredAt: '2026-12-04T17:01:06.000Z', clock: { period: 1, elapsedSeconds: 61 },
+    },
+  ])
 })
 
 describe('accounts on one phone', () => {
@@ -141,8 +147,6 @@ describe('accounts on one phone', () => {
     assert.equal(log.waiting('a1').length, 2)
 
     assert.deepEqual(openMatch(sql, time).getState(), first.getState())
-    // The server counts per match and device, so the second account goes on with the next number
-    assert.deepEqual(log.waiting('a2').map((command) => command.seq), [3])
   })
 
   it('forget who is signed in, but not what was recorded', () => {
@@ -183,6 +187,14 @@ describe('answers', () => {
     const { log } = recorded()
     await deliver('a1', log, noServer)
     assert.deepEqual(log.waiting('a1').map((command) => command.type), ['clock_start', 'goal', 'goal'])
+  })
+
+  it('keep everything waiting when the request fails', async () => {
+    const { log } = recorded()
+    const before = log.waiting('a1')
+    await assert.rejects(deliver('a1', log, { send: () => Promise.reject(new Error('400')) }), /400/)
+    assert.deepEqual(log.waiting('a1'), before)
+    assert.deepEqual(log.refused('a1'), [])
   })
 
   it('take a refused goal off the score, keep it for a person, and never send it again', async () => {

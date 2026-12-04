@@ -3,7 +3,7 @@ import type { Action, Command, MatchSetup } from './types.ts'
 
 /** A goal, card or swap. One that was undone stays here, marked, and counts for nothing. */
 export type MatchEvent = Extract<Command, { type: 'goal' | 'own_goal' | 'card' | 'swap' }> & {
-  /** The team a goal counts for, or that the player was in. Null for a swap. A later swap does not change it. */
+  /** The team it belongs to: for a goal the one it counts for, for a card the player's. Null for a swap. */
   teamId: string | null
   undone: boolean
 }
@@ -22,12 +22,11 @@ export interface MatchState {
  * The state of a match is its setup and its commands, and nothing else is saved. Replaying is safe with a command that
  * comes twice, such as one that is both in the server's history and still on the phone.
  *
- * What can't have happened changes nothing, for example a goal of a player whose swap into the team was refused: the server
- * turns it down as well. Whether the clock runs or the league has cards is asked before recording (refusal) and not here.
+ * It is lenient on purpose: whether something is allowed is asked before it is recorded (refusal) and decided by the server.
+ * Replaying must not drop what one of them has accepted.
  */
 export function replay(setup: MatchSetup, commands: readonly Command[]): MatchState {
   const seen = new Set<string>()
-  const playing = [setup.team1Id, setup.team2Id]
   const lineup: Record<string, string> = { ...setup.lineup }
   const events: MatchEvent[] = []
   let clock = NEW_CLOCK
@@ -56,14 +55,12 @@ export function replay(setup: MatchSetup, commands: readonly Command[]): MatchSt
         }
         break
       case 'goal':
-      case 'own_goal':
-      case 'card': {
-        const team = lineup[command.payload.playerId]
-        if (team === undefined || !playing.includes(team)) break
-        const teamId = command.type === 'own_goal' ? otherTeam(setup, team) : team
-        events.push({ ...command, teamId, undone: false })
+      case 'card':
+        events.push({ ...command, teamId: command.payload.teamId, undone: false })
         break
-      }
+      case 'own_goal':
+        events.push({ ...command, teamId: otherTeam(setup, command.payload.teamId), undone: false })
+        break
       case 'swap': {
         const { playerA, teamA, playerB, teamB } = command.payload
         if (changePlaces(playerA, teamA, playerB, teamB)) events.push({ ...command, teamId: null, undone: false })
@@ -86,7 +83,7 @@ export function replay(setup: MatchSetup, commands: readonly Command[]): MatchSt
 
   const goalsOf = (teamId: string) =>
     events.filter((event) => !event.undone && event.teamId === teamId && (event.type === 'goal' || event.type === 'own_goal')).length
-  return { clock, events, lineup, score: Object.fromEntries(playing.map((teamId) => [teamId, goalsOf(teamId)])) }
+  return { clock, events, lineup, score: { [setup.team1Id]: goalsOf(setup.team1Id), [setup.team2Id]: goalsOf(setup.team2Id) } }
 }
 
 const otherTeam = (setup: MatchSetup, teamId: string): string => teamId === setup.team1Id ? setup.team2Id : setup.team1Id
@@ -102,7 +99,6 @@ export type Refusal =
 /** Why this can't be recorded now, or null. Asked before a command is saved, and never of a saved one. */
 export function refusal(setup: MatchSetup, state: MatchState, action: Action): Refusal | null {
   const { clock, lineup } = state
-  const isPlaying = (playerId: string) => lineup[playerId] === setup.team1Id || lineup[playerId] === setup.team2Id
 
   switch (action.type) {
     case 'clock_start':
@@ -115,11 +111,11 @@ export function refusal(setup: MatchSetup, state: MatchState, action: Action): R
       if (action.type === 'card' && !setup.features.cards) return 'feature_off'
       // A paused clock is still mid-match, so events can be recorded then.
       if (clock.status === 'stopped') return 'clock_not_running'
-      const { playerId } = action.payload
-      if (!isPlaying(playerId)) return 'player_not_playing'
+      const { playerId, teamId } = action.payload
+      if (lineup[playerId] !== teamId || (teamId !== setup.team1Id && teamId !== setup.team2Id)) return 'player_not_playing'
       const assistId = action.type === 'goal' ? action.payload.assistId : undefined
       if (assistId === undefined) return null
-      return assistId !== playerId && lineup[assistId] === lineup[playerId] ? null : 'assist_not_possible'
+      return assistId !== playerId && lineup[assistId] === teamId ? null : 'assist_not_possible'
     }
     case 'swap': {
       const { playerA, teamA, playerB, teamB } = action.payload

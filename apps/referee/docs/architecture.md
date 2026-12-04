@@ -5,7 +5,7 @@ The app a referee holds at the pitch. It records one short match at a time: cloc
 Each part below says what is **built** in this folder and what is **planned**. Nothing here talks to a server yet.
 
 "The sync design" is the draft in pull request #92 (`docs/superpowers/specs/2026-12-04-match-sync-design.md`): which phone may record, how commands are sent and decided.
-This app keeps to its command format. The design is still being reviewed, so what is marked "sync design" below can change.
+This app keeps to its command format. **How to send, who may record and what the server decides follow that document, not this one.** It is being revised after a review towards a smaller first version; where the two differ, it counts.
 
 ## In short
 
@@ -83,17 +83,16 @@ Built in `src/domain`. A command is what the referee did, in the sync design's f
 | `type` | `payload` | Notes |
 | --- | --- | --- |
 | `clock_start`, `clock_pause` | empty | Pause keeps the seconds that were on the button, as the web does |
-| `goal` | `playerId, assistId?` | The assist is part of the goal, so it can't be saved, refused or undone without it |
-| `own_goal` | `playerId` | Counts for the other team |
-| `card` | `playerId, card, suspensionMinutes?` | 2, 3 or no minutes, as on the web |
+| `goal` | `playerId, teamId, assistId?` | The assist is part of the goal, so it can't be saved, refused or undone without it |
+| `own_goal` | `playerId, teamId` | `teamId` is the player's own team. The goal counts for the other one |
+| `card` | `playerId, teamId, card, suspensionMinutes?` | 2, 3 or no minutes, as on the web |
 | `swap` | `playerA, teamA, playerB, teamB` | The teams they leave. One player may be from a waiting team |
 | `undo` | `target` | The command it takes back. The event has the same id |
 
-Planned, all in the sync design: `interception`, `suspension_end`, `period_end`, `period_start`, `shootout_start`, `finish`, `lost` (fills a number whose command no longer exists), and
-`payload.adopts` (counts a command that was refused). They are new types and fields: commands saved by this version stay as they are.
+Planned: `interception` (with `teamId` too), `suspension_end`, `period_end`, `period_start`, `shootout_start`, `finish`. They are new types: commands saved by this version stay as they are.
 
 - **`replay(setup, commands)`** gives the state. The same commands give the same state, however often one of them comes. An unknown type changes nothing.
-- **A goal names no team.** It counts for the team the player is in at that point, and stays there when he is swapped later. If the swap that brought him in was refused, his goal does not count here either, as on the server.
+- **`teamId` is the team the player was in at the tap.** After later swaps nobody could find that out. A goal stays with the team it was tapped for, also if a swap before it is refused; whether it counts then is the server's decision.
 - **`refusal(setup, state, action)`** says why something can't be recorded now, with the server's reasons. It is asked before a command is saved, never afterwards.
 - **An assist comes from the scorer's own team.** The web app also offers the other team's players. The sync design refuses such a goal, so this app does not offer it.
 - **The moment is taken at the first tap.** Goal reads the clock and makes the `commandId`; choosing the players takes as long as it takes. A double tap on the last button is the same command and not a second goal.
@@ -126,9 +125,8 @@ Built: one SQLite file through `expo-sqlite`, in the app's private folder.
 
 - **Two tables.** `commands` gets rows and never loses or changes one: triggers refuse it. `decisions` has what the server decided, accepted or refused, and the first decision is final. A third table has the settings.
 - **Saved first, shown second.** Saving is synchronous, and the screen is computed from what was read back. If the phone can't save, the referee sees "NOT SAVED" and the question stays open.
-- **Numbers.** `seq` is given in the same statement that adds the row, per match and device, so there is no gap and no number twice.
+- **Numbers.** `seq` is the order on this phone and nothing more. Nothing here needs it to be unique or without gaps; the log has its own order.
 - **Accounts.** Every row has the account that recorded it. Reading, sending and the refused list take an account, so a sign-out or another account neither sends nor shows them. They wait.
-  One thing to settle with the sync design: `seq` counts per match and device, not per account. If two accounts record the same match on the same phone and the first one's commands are still waiting, the second one's are deferred (`seq_gap`) until the first signs in again.
 - **A file that can't be read is never deleted or replaced.** The app says so and stops. It may hold the only copy of a match.
 - **Size.** A command is about half a kilobyte. A booking of ten matches stays well below 1 MB. Deleting old matches is planned for when their last command has been accepted for 30 days; the trigger has to change with it.
 - **The match setup** (teams, players, format) is built into the demo. The real app has to save it **before the first command**: without the names a killed app has a score and no buttons.
@@ -141,18 +139,16 @@ Built: one SQLite file through `expo-sqlite`, in the app's private folder.
 
 Built: `CommandSender` with one implementation that sends nothing, and `deliver()`, which asks for answers and keeps them. Planned, on the contract of the sync design:
 
-1. **Opening a match** gets the setup, the accepted history and, if nobody else has it, the lease with its `epoch`. Without signal a match can be opened only if this phone got the lease before.
-2. **On screen** is `replay(setup, [...history, ...own commands that were not refused])`. Every command counts once, by its id, so it does not matter whether an accepted command has come back in the history yet. Nothing flickers when an answer arrives.
-3. **Sending** is in order, one request at a time, at most 50 commands of one match, with the token of the account that recorded. Afterwards: saved, signal back, app to the front, retry with growing pauses. On Android no timer runs in the background, so the retry there hangs on those moments.
-4. **Realtime** is only a hint that the match is at a newer `state_version`. The app then reads, as `useRealtime` does on the web. A missed message costs time and never data.
-5. **Answers.** The interface has the four of the sync design. Accepted is done. Refused takes the command off the screen and into the list for a person. Duplicate carries the first decision, and that one is kept.
-   Deferred and no answer at all mean that nothing is decided: the same commands with the same ids go out again.
-6. **The lease.** Renewed every 20 seconds while there is signal. It runs out after 60 seconds, and that alone does not stop this phone from recording.
-   After being away: first send what waits, then ask for the lease. Taking over always needs a tap.
-7. **Another phone took over:** the match becomes read-only here and says so. What still waits is sent with the old epoch and refused as `taken_over`. The other phone can count it with a tap.
+1. **Opening a match** only shows it: the setup and the accepted history. It never claims the match.
+2. **Recording starts with a tap of its own**, and that asks for the lease with its `epoch`. Another phone that records already is named, and taking over is another tap.
+3. **On screen** is `replay(setup, [...history, ...own commands that were not refused])`. Every command counts once, by its id, so it does not matter whether an accepted command has come back in the history yet. Nothing flickers when an answer arrives.
+4. **Sending** is in order, one request at a time, with the token of the account that recorded. Moments to try: something was saved, the signal is back, the app comes to the front. On Android no timer runs in the background, so there is no other moment there.
+5. **Answers.** Only `refused` for a command takes it out of the queue without being counted: off the screen and into a list for a person, who enters it again by hand if it was right. `accepted` is done. `duplicate` carries the first decision, and that one is kept.
+   `deferred`, no answer, and **any error of the request as a whole, also a 400**, mean: keep everything and stop. The same commands with the same ids go out next time.
+6. **Realtime** is only a hint that the match has changed. The app then reads, as `useRealtime` does on the web. A missed message costs time and never data.
+7. **Another phone took over:** the match becomes read-only here and says so. What still waits is sent and refused, and is then in the list.
 
-**Finishing without signal.** On the web it waits for the signal, because `finish_match` makes the next match's row. In the sync design `finish` carries a `nextMatchId` chosen by the phone, so a referee without signal can go on to the next match.
-It recommends to allow that only later. For this app it matters more than for the web: without it, a pitch without signal ends after the first match.
+**A match can't be finished without signal in the first version**, as on the web today. At a pitch with no signal at all the referee can record the first match and has to find signal before the next one. Worth saying to the owner, because here it matters more than on the web.
 
 ### What the referee sees
 
@@ -257,5 +253,5 @@ Boundaries inside this folder, which keep those steps small:
 3. **Taking over from another phone:** the sync design lets everybody who may record that match do it. Is that right?
 4. **The app's identity:** name, icon and identifier. `com.example.refereedemo` is a placeholder, and a real one is permanent once it is in a store.
 5. **An iPhone for testing.** Nothing in this app or the POC has run on one.
-6. **Finishing a match without signal:** from the first real version of this app, or later?
+6. **Finishing a match without signal** is not in the first version. How often does a pitch have no signal at all?
 7. **Old web words:** should the web's Arabic plurals be put right too?

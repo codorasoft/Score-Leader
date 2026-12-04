@@ -38,14 +38,14 @@ export interface CommandLog {
   waiting(accountId: string): Command[]
   /** Refused commands, kept for a person to look at. They are never sent again. */
   refused(accountId: string): { command: Command; reason: string }[]
-  /** Keeps a decision, and the first one is final. A deferred command goes on waiting. */
+  /** Keeps a decision, and the first one is final. Only this ends the waiting of a command. A deferred one goes on waiting. */
   answer(answer: Answer): void
 }
 
 export interface CommandSender {
   /**
    * Sends in this order and returns the answers it got. No answer means: not known, send again later.
-   * The real one sends lists of one match with at most 50 commands, as the sync design asks.
+   * Throws on any error of the connection or the whole request: every command stays. How to send is in the sync design.
    */
   send(commands: readonly Command[]): Promise<Answer[]>
 }

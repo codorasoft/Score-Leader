@@ -65,6 +65,11 @@ function OpenMatch({ setup, recorder, savedCount }: { setup: MatchSetup; recorde
     }
   }
 
+  const recordGoal = (moment: Moment, playerId: string, assistId?: string) => {
+    const teamId = state.lineup[playerId]
+    if (teamId) record({ type: 'goal', payload: { playerId, teamId, ...(assistId && { assistId }) } }, moment)
+  }
+
   const started = state.clock.status !== 'stopped'
   const last = lastUndoable(state)
   const nameOf = (id: string) => setup.players.find((player) => player.id === id)?.name ?? '?'
@@ -104,13 +109,8 @@ function OpenMatch({ setup, recorder, savedCount }: { setup: MatchSetup; recorde
         <Scroll key="assist">
           <Title>{t('goal.assistFor', { name: nameOf(step.scorerId) })}</Title>
           {alert}
-          <Button label={t('goal.noAssist')} tone="go" onPress={() => record({ type: 'goal', payload: { playerId: step.scorerId } }, step.moment)} />
-          <PlayerButtons
-            setup={setup}
-            state={state}
-            teammatesOf={step.scorerId}
-            onPick={(assistId) => record({ type: 'goal', payload: { playerId: step.scorerId, assistId } }, step.moment)}
-          />
+          <Button label={t('goal.noAssist')} tone="go" onPress={() => recordGoal(step.moment, step.scorerId)} />
+          <PlayerButtons setup={setup} state={state} teammatesOf={step.scorerId} onPick={(assistId) => recordGoal(step.moment, step.scorerId, assistId)} />
           <View style={styles.row}>
             <Button style={styles.half} label={t('goal.changeScorer')} onPress={() => setStep({ kind: 'scorer', moment: step.moment })} />
             <Button style={styles.half} label={t('common.cancel')} onPress={() => setStep(MATCH)} />

@@ -74,17 +74,17 @@ describe('the same taps in the web app and here', () => {
         let ops
         // The web app also offers the other team's players for an assist. The sync design refuses them, so this app does not.
         if (choice === 'goal' || (choice === 'assisted' && teamOf(other) !== team)) {
-          action = goal(player)
+          action = goal(player, undefined, team)
           ops = web.goalOps({ ...common, scorerId: player, scorerTeamId: team, assisterId: null, assisterTeamId: null })
         } else if (choice === 'assisted') {
-          action = goal(player, other)
+          action = goal(player, other, team)
           ops = web.goalOps({ ...common, scorerId: player, scorerTeamId: team, assisterId: other, assisterTeamId: team })
         } else if (choice === 'own') {
-          action = ownGoal(player)
+          action = ownGoal(player, team)
           ops = web.ownGoalOps({ ...common, playerId: player, creditedTeamId: team === 'green' ? 'blue' : 'green' })
         } else if (choice === 'card') {
           const suspensionMinutes = pick([2, 3, null] as const)
-          action = { type: 'card', payload: { playerId: player, card: 'red', ...(suspensionMinutes && { suspensionMinutes }) } }
+          action = { type: 'card', payload: { playerId: player, teamId: team, card: 'red', ...(suspensionMinutes && { suspensionMinutes }) } }
           ops = web.cardOps({ ...common, playerId: player, teamId: team, cardType: 'red_card', suspensionMinutes })
         } else if (choice === 'swap') {
           if (teamOf(other) === team) continue

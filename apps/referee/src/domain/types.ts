@@ -28,14 +28,14 @@ export interface MatchSetup {
 
 /**
  * What the referee did: the `type` and `payload` of a command, as in the sync design (pull request #92).
- * It names players. Which team a goal counts for follows from where the player is, here and on the server.
+ * teamId is the team the player was in at the tap, also for an own goal. It is kept because a later swap makes it impossible to find out.
  */
 export type Action =
   | { type: 'clock_start'; payload: Record<string, never> }
   | { type: 'clock_pause'; payload: Record<string, never> }
-  | { type: 'goal'; payload: { playerId: string; assistId?: string } }
-  | { type: 'own_goal'; payload: { playerId: string } }
-  | { type: 'card'; payload: { playerId: string; card: 'yellow' | 'red'; suspensionMinutes?: 2 | 3 } }
+  | { type: 'goal'; payload: { playerId: string; teamId: string; assistId?: string } }
+  | { type: 'own_goal'; payload: { playerId: string; teamId: string } }
+  | { type: 'card'; payload: { playerId: string; teamId: string; card: 'yellow' | 'red'; suspensionMinutes?: 2 | 3 } }
   /** Two players of different teams change places. teamA and teamB are the teams they leave. */
   | { type: 'swap'; payload: { playerA: string; teamA: string; playerB: string; teamB: string } }
   /** The command it takes back. The event a command makes has the same id. */
@@ -59,7 +59,7 @@ export type Command = Action & Moment & {
   deviceId: string
   /** The server gives one device at a time the right to record a match. A later grant has a higher number. */
   leaseEpoch: number
-  /** 1, 2, 3… per match and device, without gaps. */
+  /** The order on this phone, per match. Nothing else follows from it. */
   seq: number
 }
 
@@ -69,6 +69,6 @@ export type Answer = { commandId: string } & (
   | Decision
   /** Decided before, and that decision counts. */
   | { status: 'duplicate'; original: Decision }
-  /** Nothing is decided: it and everything behind it stay and are sent again later. */
+  /** Nothing is decided: it stays and is sent again later. */
   | { status: 'deferred'; reason: string }
 )

@@ -14,8 +14,11 @@ export const SETUP: MatchSetup = {
 
 export const START: Action = { type: 'clock_start', payload: {} }
 export const PAUSE: Action = { type: 'clock_pause', payload: {} }
-export const goal = (playerId: string, assistId?: string): Action => ({ type: 'goal', payload: assistId ? { playerId, assistId } : { playerId } })
-export const ownGoal = (playerId: string): Action => ({ type: 'own_goal', payload: { playerId } })
+/** teamId is the team the player is in. Without it, the one he started in. */
+export const goal = (playerId: string, assistId?: string, teamId = startTeam(playerId)): Action =>
+  ({ type: 'goal', payload: { playerId, teamId, ...(assistId && { assistId }) } })
+export const ownGoal = (playerId: string, teamId = startTeam(playerId)): Action => ({ type: 'own_goal', payload: { playerId, teamId } })
+const startTeam = (playerId: string) => SETUP.lineup[playerId] ?? 'none'
 export const undo = (target: string): Action => ({ type: 'undo', payload: { target } })
 export const swap = (playerA: string, teamA: string, playerB: string, teamB: string): Action =>
   ({ type: 'swap', payload: { playerA, teamA, playerB, teamB } })

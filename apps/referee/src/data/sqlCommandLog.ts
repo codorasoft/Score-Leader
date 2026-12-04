@@ -18,8 +18,7 @@ export class SqlCommandLog implements CommandLog {
 
   append(accountId: string, command: Omit<Command, 'seq'>): void {
     const { commandId, matchId, deviceId } = command
-    // Per match and device, as the server counts: another account on this phone goes on from the same number.
-    // One statement adds a row or nothing. A row that took the same number meanwhile would make it fail, not overwrite.
+    // One statement adds a row or nothing. The number goes on per match, also when another account on this phone records it.
     this.sql.run(
       `INSERT INTO commands (account_id, match_id, device_id, seq, command_id, body)
        SELECT ?1, ?2, ?3, n, ?4, json_set(?5, '$.seq', n)

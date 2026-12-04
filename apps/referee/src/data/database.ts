@@ -17,8 +17,7 @@ const SCHEMA = `
     device_id TEXT NOT NULL,
     seq INTEGER NOT NULL,
     command_id TEXT NOT NULL UNIQUE,
-    body TEXT NOT NULL,
-    UNIQUE (match_id, device_id, seq)
+    body TEXT NOT NULL
   ) STRICT;
   CREATE TABLE decisions (
     command_id TEXT PRIMARY KEY REFERENCES commands (command_id),

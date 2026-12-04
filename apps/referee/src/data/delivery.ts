@@ -1,6 +1,6 @@
 import type { CommandLog, CommandSender } from '../ports.ts'
 
-/** Sends what waits and keeps the decisions. Without an answer nothing changes, and the same commands are sent again next time. */
+/** Sends what waits and keeps the decisions. When sending fails nothing changes, and the same commands are sent again next time. */
 export async function deliver(accountId: string, log: CommandLog, sender: CommandSender): Promise<void> {
   const waiting = log.waiting(accountId)
   if (waiting.length === 0) return

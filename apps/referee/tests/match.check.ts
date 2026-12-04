@@ -28,9 +28,9 @@ describe('score', () => {
     const { match } = started()
     match.record(goal('g1'))
     match.record(swap('g1', 'green', 'b1', 'blue'))
-    match.record(goal('g1'))
+    match.record(goal('g1', undefined, 'blue'))
     assert.deepEqual(match.getState().score, { green: 1, blue: 1 })
-    match.record(ownGoal('g1'))
+    match.record(ownGoal('g1', 'blue'))
     assert.deepEqual(match.getState().score, { green: 2, blue: 1 })
   })
 
@@ -47,12 +47,18 @@ describe('score', () => {
   })
 })
 
-it('does not count a goal that needs a swap the server refused', () => {
+it('counts a goal for the team at the tap, also when the swap before it was refused', () => {
   const { match, commands } = started()
   match.record(swap('y1', 'yellow', 'b1', 'blue'))
-  match.record(goal('y1'))
-  assert.equal(match.getState().score.blue, 1)
-  assert.deepEqual(replay(SETUP, commands().filter((command) => command.type !== 'swap')).score, { green: 0, blue: 0 })
+  match.record(goal('y1', undefined, 'blue'))
+  assert.deepEqual(replay(SETUP, commands().filter((command) => command.type !== 'swap')).score, { green: 0, blue: 1 })
+})
+
+it('does not care about the numbers of the commands, only about their order', () => {
+  const { match, commands } = started()
+  match.record(goal('g1'))
+  match.record(goal('b1'))
+  assert.deepEqual(replay(SETUP, commands().map((command) => ({ ...command, seq: 7 }))).score, match.getState().score)
 })
 
 describe('undo', () => {
@@ -99,7 +105,7 @@ describe('undo', () => {
   it('of an earlier event, which the server allows, leaves the goals since then where they counted', () => {
     const { match, commands } = started()
     match.record(swap('g1', 'green', 'b1', 'blue'))
-    match.record(goal('g1'))
+    match.record(goal('g1', undefined, 'blue'))
     const [, first] = commands()
     const [last] = commands().slice(-1)
     assert.ok(first && last)
@@ -142,6 +148,8 @@ describe('what can be recorded', () => {
       [START, 'already_running'],
       [goal('y1'), 'player_not_playing'],
       [goal('nobody'), 'player_not_playing'],
+      [goal('g1', undefined, 'blue'), 'player_not_playing'],
+      [ownGoal('g1', 'blue'), 'player_not_playing'],
       [goal('g1', 'g1'), 'assist_not_possible'],
       [goal('g1', 'b1'), 'assist_not_possible'],
       [swap('g1', 'green', 'g2', 'green'), 'swap_outdated'],
@@ -154,7 +162,7 @@ describe('what can be recorded', () => {
 
   it('takes goals and cards only once the clock has started, and also while it is paused', () => {
     const match = openMatch(openSql(), new FakeTime())
-    const card: Action = { type: 'card', payload: { playerId: 'g1', card: 'red', suspensionMinutes: 2 } }
+    const card: Action = { type: 'card', payload: { playerId: 'g1', teamId: 'green', card: 'red', suspensionMinutes: 2 } }
     assert.equal(match.record(goal('g1')), 'clock_not_running')
     assert.equal(match.record(card), 'clock_not_running')
     assert.equal(match.record(PAUSE), 'clock_not_running')
@@ -167,7 +175,7 @@ describe('what can be recorded', () => {
   it('leaves cards and swaps to leagues that have them', () => {
     const { match } = started()
     const setup = { ...SETUP, features: { cards: false, swaps: false } }
-    const card: Action = { type: 'card', payload: { playerId: 'g1', card: 'yellow' } }
+    const card: Action = { type: 'card', payload: { playerId: 'g1', teamId: 'green', card: 'yellow' } }
     assert.equal(refusal(setup, match.getState(), card), 'feature_off')
     assert.equal(refusal(setup, match.getState(), swap('g1', 'green', 'b1', 'blue')), 'feature_off')
   })
