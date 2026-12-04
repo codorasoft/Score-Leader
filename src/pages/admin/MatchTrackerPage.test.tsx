@@ -158,6 +158,44 @@ it('restores the stopped clock when a kickoff queued before reopening is refused
   } finally { onLine.mockRestore() }
 })
 
+it('keeps what it records for the league on screen and its owner', async () => {
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const user = userEvent.setup()
+  try {
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: '▶ Start' }))
+    await user.click(screen.getByRole('button', { name: '⚽ Goal' }))
+    await user.click(screen.getByRole('button', { name: 'Sami' }))
+    await user.click(screen.getByRole('button', { name: 'No assist' }))
+    const saved = JSON.parse(localStorage.getItem('scoreleader.outbox')!)
+    expect(saved).toHaveLength(3)
+    for (const op of saved) expect(op).toMatchObject({ owner: 'u1', league: 'L1' })
+    onLine.mockReturnValue(true)
+    await user.click(screen.getByRole('button', { name: 'Try now' }))
+    await waitFor(() => expect(m1().team2_score).toBe(1))
+  } finally { onLine.mockRestore() }
+})
+
+it("another account's waiting changes neither show in the match nor stop it from ending", async () => {
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const other = { owner: 'someone-else', league: 'L2' }
+  await outbox.runOrQueue({ id: 'held', kind: 'update', table: 'matches', match: { id: 'm1' }, values: { team1_score: 9 } }, other)
+  onLine.mockRestore()
+  seed(PRESETS.quick, match('m1', { team1_score: 2 }))
+  rows('match_events').push(event('e1', 'm1', 'p2', 'tg', 'goal'), event('e2', 'm1', 'p2', 'tg', 'goal'))
+  const user = userEvent.setup()
+  renderPage()
+  expect(await screen.findByText(/will be sent when the account that made them signs in here again/)).toBeInTheDocument()
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  expect(score()).not.toContain('9')
+  await user.click(screen.getByRole('button', { name: 'End Match' }))
+  await waitFor(() => expect(m1().status).toBe('completed'))
+  expect(m1().team1_score).toBe(2)
+  expect(outbox.pending('someone-else')).toHaveLength(1)
+  localStorage.setItem('scoreleader.outbox', '[]')
+  outbox.reread()
+})
+
 it('undoes the last goal', async () => {
   const user = userEvent.setup()
   renderPage()

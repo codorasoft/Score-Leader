@@ -120,3 +120,26 @@ it('explains temporary storage in Arabic', async () => {
     unmount()
   })
 })
+
+it('shows an account its own waiting and refused changes, and of another account only that some are waiting', async () => {
+  const insert = vi.fn().mockResolvedValue({ error: { message: 'refused' }, status: 403 })
+  let online = true
+  const outbox = createOutbox({
+    client: { from: () => ({ insert, update: vi.fn(), delete: vi.fn() }) } as never,
+    storage: memoryStorage(), isOnline: () => online, login: async () => ({ account: 'ann' }),
+  })
+  await outbox.runOrQueue({ id: '1', kind: 'insert', table: 'match_events', row: { id: 'g1' } }, { owner: 'ann' })
+  online = false
+  await outbox.runOrQueue({ id: '2', kind: 'insert', table: 'match_events', row: { id: 'g2' } }, { owner: 'ann' })
+
+  const held = /will be sent when the account that made them signs in here again/
+  const { rerender } = render(<SyncStatus outbox={outbox} owner="ann" />)
+  expect(screen.getByRole('alert')).toHaveTextContent('1 saved change could not be sent')
+  expect(screen.getByRole('status')).toHaveTextContent('1 change saved on this phone')
+  expect(screen.queryByText(held)).not.toBeInTheDocument()
+
+  rerender(<SyncStatus outbox={outbox} owner="ben" />)
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  expect(screen.getByText(held)).toBeInTheDocument()
+})

@@ -122,7 +122,7 @@ describe('an expired login', () => {
   it('sends nothing while signed out: the changes wait for the next sign-in', async () => {
     let signedIn = false
     const { client, calls } = fakeClient([])
-    const box = createOutbox({ client, storage: memoryStorage(), isOnline: () => true, isSignedIn: async () => signedIn })
+    const box = createOutbox({ client, storage: memoryStorage(), isOnline: () => true, login: async () => (signedIn ? {} : null) })
     const update: OutboxOp = { id: 'op-u', kind: 'update', table: 'matches', values: { team1_score: 1 }, match: { id: 'm1' } }
     expect(await box.runOrQueue(goal('g1'))).toBe('queued')
     expect(await box.runOrQueue(update)).toBe('queued')
@@ -343,6 +343,100 @@ describe('a change made while an earlier one is still being sent', () => {
     expect(await sendingGoal).toBe('queued')
     expect(await sendingUndo).toBe('queued')
     expect(box.pending().map((o) => o.id)).toEqual(['op-g1', 'op-undo-g1'])
+    expect(calls).toEqual(['insert match_events g1'])
+  })
+})
+
+describe('several accounts on one phone', () => {
+  const REFUSED = { error: { message: 'violates foreign key constraint', code: '23503' }, status: 409 }
+  const ann = { owner: 'ann', league: 'LA' }
+  const ben = { owner: 'ben', league: 'LB' }
+  function phone(results: Result[], storage = memoryStorage()) {
+    const state = { online: true, account: 'ann' }
+    const { client, calls } = fakeClient(results)
+    const open = () => createOutbox({
+      client, storage, isOnline: () => state.online, login: async () => ({ account: state.account, token: state.account }),
+    })
+    return { state, calls, storage, open, box: open() }
+  }
+
+  it('counts refused changes for the account that made them, and only it can dismiss them', async () => {
+    const { state, box, open } = phone([REFUSED])
+    expect(await box.runOrQueue(goal('g1'), ann)).toBe('failed')
+    expect([box.rejected('ann'), box.rejected('ben')]).toEqual([1, 0])
+    state.account = 'ben'
+    const reloaded = open()
+    reloaded.dismissRejected('ben')
+    expect([reloaded.rejected('ann'), reloaded.rejected('ben')]).toEqual([1, 0])
+    reloaded.dismissRejected('ann')
+    expect(open().rejected('ann')).toBe(0)
+  })
+
+  it('a refusal for one account does not stop another from finishing its match', async () => {
+    const { state, box } = phone([REFUSED])
+    state.online = false
+    await box.runOrQueue(goal('g1'), ann)
+    state.online = true
+    const [forAnn, forBen] = [box.flush('ann'), box.flush('ben')]
+    expect([await forAnn, await forBen]).toEqual([false, true])
+  })
+
+  it('a warning count saved before accounts were kept apart stays until someone has seen it', () => {
+    const { storage, open } = phone([])
+    storage.setItem('scoreleader.outbox.rejected', '2')
+    const box = open()
+    expect(box.rejected('ann')).toBe(2)
+    box.dismissRejected('ann')
+    expect(open().rejected('ann')).toBe(0)
+  })
+
+  it('tells other accounts only that something waits', async () => {
+    const { state, box } = phone([])
+    state.online = false
+    await box.runOrQueue(goal('g1'), ann)
+    expect([box.holdsOthers('ann'), box.holdsOthers('ben')]).toEqual([false, true])
+  })
+
+  it('another tab of another account keeps the waiting changes when it saves its own', async () => {
+    const { state, open, box } = phone([])
+    state.online = false
+    const other = open()
+    await box.runOrQueue(goal('g1'), ann)
+    state.online = true
+    state.account = 'ben'
+    expect(await other.runOrQueue(goal('g2'), ben)).toBe('sent')
+    expect(open().pending()).toEqual([{ ...goal('g1'), ...ann }])
+  })
+
+  it('with storage blocked or full, they wait in the open page through a change of account', async () => {
+    const blocked = { getItem: () => null, setItem: () => { throw new Error('Quota exceeded') } }
+    const { state, calls, box } = phone([], blocked as never)
+    state.online = false
+    await box.runOrQueue(goal('g1'), ann)
+    state.online = true
+    state.account = 'ben'
+    box.reread()
+    expect(await box.flush('ben')).toBe(true)
+    expect(calls).toEqual([])
+    expect(box.isDurable()).toBe(false)
+    state.account = 'ann'
+    box.reread()
+    expect(await box.flush('ann')).toBe(true)
+    expect(calls).toEqual(['insert match_events g1'])
+  })
+
+  it('does not send again what another tab has sent for a returning account', async () => {
+    const { state, calls, open, box } = phone([])
+    state.online = false
+    await box.runOrQueue(goal('g1'), ann)
+    const other = open()
+    state.online = true
+    await other.flush('ann')
+    state.account = 'ben'
+    box.reread()
+    state.account = 'ann'
+    box.reread()
+    expect(await box.flush('ann')).toBe(true)
     expect(calls).toEqual(['insert match_events g1'])
   })
 })

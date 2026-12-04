@@ -479,6 +479,7 @@
     "saved_other": "{{count}} changes saved on this phone — they will be sent automatically.",
     "memoryOnly": "Changes are only kept in this open page. Keep it open until they finish sending.",
     "retry": "Try now",
+    "held": "Changes made at the pitch are still waiting on this phone. They will be sent when the account that made them signs in here again.",
     "rejected_one": "{{count}} saved change could not be sent — the server refused it.",
     "rejected_other": "{{count}} saved changes could not be sent — the server refused them.",
     "rejectedCheck": "Check the score and the timeline, and enter anything missing again.",
