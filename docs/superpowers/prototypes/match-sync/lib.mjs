@@ -1,7 +1,8 @@
-// PROTOTYPE, NOT DEPLOYED. Shared by today.mjs and check.mjs: the local server, real logins, database
+// PROTOTYPE, NOT DEPLOYED. Shared by today.mjs, check.mjs and earlier-commands.check.mjs: the local server, real logins, database
 // sessions that can hold a lock open, and a match to play with. Works only with the throwaway stack
 // of stack.mjs on this computer.
 import { execSync, spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { randomUUID as id } from 'node:crypto'
 import { registerHooks } from 'node:module'
 import { resolve } from 'node:path'
@@ -66,6 +67,14 @@ export class Session {
 const watch = new Session()
 export const sql = (text) => watch.run(text)
 export const closeAll = () => watch.close()
+export async function install(file) {
+  const answer = await sql(`BEGIN; ${readFileSync(resolve(import.meta.dirname, file), 'utf8')}; COMMIT; NOTIFY pgrst, 'reload schema'`)
+  if (/ERROR/.test(answer)) { closeAll(); throw new Error(`${file}: ${answer}`) }
+  await sleep(1500)
+}
+// Every object, right and comment of the app's schema, as text
+export const schemaDump = () => execSync(`docker exec ${DB} pg_dump -U postgres -d postgres --schema-only -n public`, { maxBuffer: 2 ** 26 })
+  .toString().replace(/^\\(un)?restrict .*$/gm, '')
 
 // Requests started while another transaction holds a lock all wait for it and are then let go at once
 export async function waitingForLock(count) {
@@ -133,6 +142,8 @@ export function webApp(account, l) {
     isOnline: () => net.online,
     // For the newer outbox of PR #89, which asks whose login it is
     login: async () => ({ account: account.user, token: account.token }),
+    // and whether a row is there when an update or delete changed none
+    exists: async (table, match) => (await ok(db.from(table).select('*').match(match))).length > 0,
     client: { from: (table) => ({
       insert: (row) => send(db.from(table).insert(row)),
       update: (values) => ({ match: (m) => send(db.from(table).update(values, { count: 'exact' }).match(m)) }),
@@ -142,6 +153,7 @@ export function webApp(account, l) {
   const from = process.env.OUTBOX_FILE ? { owner: account.user, league: l.league } : undefined
   const app = {
     db, net, outbox, sent, screen: null,
+    refused: () => outbox.rejected(from?.owner),
     // What the match screen last loaded; like the app, it isn't told about other phones
     look: async () => { app.screen = { match: await matchRow(l.match), events: await eventsOf(l.match) } },
     common: (at = 60) => ({ match: app.screen.match, clock: { elapsed_seconds: at, minute: Math.floor(at / 60) }, newId: id, now: new Date().toISOString() }),
@@ -153,7 +165,7 @@ export function webApp(account, l) {
       }
       return outbox.runBatchOrQueue(list, from)
     },
-    goal: (player, team, at) => app.run(ops.goalOps({ ...app.common(at), scorerId: player, scorerTeamId: team })),
+    goal: (player, team, at, assist) => app.run(ops.goalOps({ ...app.common(at), scorerId: player, scorerTeamId: team, assisterId: assist })),
     card: (player, team) => app.run(ops.cardOps({ ...app.common(), playerId: player, teamId: team, cardType: 'yellow_card', suspensionMinutes: null })),
     swap: (p1, t1, p2, t2) => app.run(ops.swapOps({ ...app.common(), p1: { id: p1, teamId: t1 }, p2: { id: p2, teamId: t2 } })),
     undo: (event) => app.run(ops.undoOps({ match: app.screen.match, event, events: app.screen.events, newId: id })),
@@ -168,9 +180,27 @@ export function webApp(account, l) {
       await db.from('matches').update(real).eq('id', m.id).eq('team1_score', m.team1_score).eq('team2_score', m.team2_score).neq('status', 'completed')
       await app.look()
     },
-    finish: (winner) => db.rpc('finish_match', {
+    // The same actions with the functions of 2-interim.sql, through the same outbox: an insert into
+    // 'rpc/<name>' is the call
+    call: (name, args) => outbox.runBatchOrQueue([{ id: id(), kind: 'insert', table: `rpc/${name}`, row: args }], from),
+    swapNew: (p1, t1, p2, t2, swapId = id()) => app.call('swap_players', {
+      p_swap_id: swapId, p_match_id: l.match, p_player_a: p1, p_team_a: t1, p_player_b: p2, p_team_b: t2, p_period: 1, p_elapsed_seconds: 60, p_at: new Date().toISOString() }),
+    undoNew: (eventId) => app.call('undo_match_event', { p_match_id: l.match, p_event_id: eventId }),
+    clockNew: (values) => {
+      const clock = ({ period, timer_status, timer_started_at, timer_elapsed_seconds, period_seconds }) => ({ period, timer_status, timer_started_at, timer_elapsed_seconds, period_seconds })
+      const seen = clock(app.screen.match)
+      app.screen.match = { ...app.screen.match, ...values }
+      return app.call('set_match_clock', { p_match_id: l.match, p_seen: seen, p_new: clock(app.screen.match) })
+    },
+    endNew: async (winner, more = {}) => {
+      const { team1_score, team2_score } = app.screen.match
+      return ok(db.rpc('end_match', { p_match_id: l.match, p_seen_score1: team1_score, p_seen_score2: team2_score, p_result: {
+        is_draw: false, winner_team_id: winner, timer_elapsed_seconds: 420, period_seconds: [420],
+        next_team1: winner, next_team2: l.teams[2], next_queue: [l.teams.find((t) => t !== winner && t !== l.teams[2])], ...more } }))
+    },
+    finish: (winner, more = {}) => db.rpc('finish_match', {
       p_match_id: l.match, p_is_draw: false, p_winner_team_id: winner, p_draw_resolved_by: null, p_penalties_team1: null, p_penalties_team2: null,
-      p_elapsed_seconds: 420, p_period_seconds: [420], p_next_team1: winner, p_next_team2: l.teams[2], p_next_queue: [l.teams.find((t) => t !== winner && t !== l.teams[2])],
+      p_elapsed_seconds: 420, p_period_seconds: [420], p_next_team1: winner, p_next_team2: l.teams[2], p_next_queue: [l.teams.find((t) => t !== winner && t !== l.teams[2])], ...more,
     }),
   }
   return app

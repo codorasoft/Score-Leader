@@ -1,105 +1,157 @@
 # Cross-device Match Safety — Design Spec
 
-**Date:** 2026-12-04
-**Status:** Draft for review. Nothing here is deployed. A prototype of the risky parts ran on a
-throwaway local database (section 15).
-**Based on:** `main` at 2b84309; the outbox of pull request #89 (draft) is taken into account.
+**Date:** 2026-12-04, revised the same day after an independent review (section 12)
+**Status:** Draft for the owner. Nothing here is deployed.
+**Based on:** `main` at 2b84309. The outbox of pull request #89 (draft, at a0e8b8b) is taken into account.
 
-How to read the claims: **[proven T4]** was seen happening on a real local server by that test of the
-prototype. **[read]** follows from the code at the place named. **[reasoned]** is an argument nobody has tested.
+How to read the claims: **[proven S3]** was seen on a real local server by that test of the prototype (section 11).
+**[read]** follows from the code at the place named. **[reasoned]** is an argument nobody has tested.
 
-## 1. Goal
+## 1. Goal and recommendation
 
-A coach records a match on one phone, often without signal. A second phone, a second tab, or soon the
-mobile app must not be able to damage that record, and nothing a coach recorded may vanish silently.
+A coach records a match on one phone, often without signal. A second phone, a second tab or, later, the mobile app
+must not be able to damage that record, and nothing a coach recorded may vanish silently.
 
-Recommended, in five sentences:
+Recommended is a path of small steps. Each is useful alone, and each can be taken back:
 
-- **One device records a match at a time.** The server gives it a lease with a number, the *epoch*,
-  that only goes up. Everyone else watches, or a person takes over.
-- **Apps send commands** ("goal by Sami"), not table rows or scores. One database function decides each
-  command in one transaction while it holds the match row, and keeps it in a history.
-- **The score is counted by the database** from the events, for old and new app versions alike.
-- **A device without signal goes on recording.** Its lease is not lost by time, only by a person taking
-  over. What it then still sends is refused, kept, and shown to a person, who counts it or not.
-- **Older app versions and commands never write to the same match.** The switch is per match, and an old
-  phone's late writes are held on that phone, not applied and not lost.
+| Step | What | Size |
+|---|---|---|
+| 0 | Pull request #89 goes live. Two read-only questions to the live data. | written, not merged |
+| 1 | **The database counts the score**, and a finished match stays finished. | one migration, no new app needed |
+| 1b | A match number exists once in a session. | one index |
+| 2 | **Four small functions** for what two phones can still spoil: swap, undo, clock, end of match. Two rules for late goals and wrong winners. | one migration, a small app change |
+| — | *Stop and look for a month.* For coaches with two phones, this may be enough. | |
+| 3 | **One recorder per match, and commands.** Needed for the mobile app and for referees. | the large step |
+| 4 | Referees who don't own the league. | |
+| 5 | The old way of writing is closed. | |
 
-Not in scope: the mobile app itself, the screens' final wording, accounts for referees (only their rights
-are designed here), players recording anything.
+Steps 1 to 2 end ten of the eleven failures seen today on phones that have the new app, and seven of them for old open
+tabs too (section 3). There is still only one way to write a match. Step 3 brings a second one beside the old, and that is its real cost.
 
 ## 2. What happens today
 
-Writers of a running match, all straight into the tables under the rule "the owner writes in his league":
+Every writer of a running match writes straight into the tables; the rule is "the owner writes in his league":
 
 | What | Where | How |
 |---|---|---|
 | goal, own goal, card, interception, swap, undo | `src/utils/pitchOps.ts`, sent by `src/lib/outbox.ts` | 1 to 4 requests per action |
 | score | `pitchOps.ts:31` | an absolute number from what that phone last saw |
-| clock, periods | `src/hooks/useMatchTimer.ts:26-41` | absolute columns, `start` also writes `status: 'active'` |
-| score repair | `src/hooks/useMatchData.ts:62-69` | after a reload, if the goals disagree with the score and the match is not over |
+| clock, periods | `src/hooks/useMatchTimer.ts:26-41` | absolute columns; `start` also writes `status: 'active'` |
+| score repair | `src/hooks/useMatchData.ts:62-69` | after a reload, if goals and score disagree and the match is not over |
 | end of match | `finish_match` (`20261014000001_atomic_match_steps.sql`) | result and next match worked out on the phone |
-| early return from a red card | `src/components/SuspensionCountdown.tsx:30` | direct, not through the outbox |
+| early return from a red card | `src/components/SuspensionCountdown.tsx:30` | direct, and an error is not looked at |
 | goals and winner of a finished match | `src/pages/admin/SessionDetailPage.tsx:132-167` | direct, several requests |
 
-The match screen does not listen to other devices [read: `useMatchData` has no subscription; only the public
-page has]. Two coaches' phones therefore go on from different pictures of the same match.
+The match screen does not listen to other devices [read: `useMatchData` has no subscription, only the public page has].
+Two phones go on from different pictures of the same match.
 
-Failures, seen with the app's own `outbox.ts` and `pitchOps.ts` from two phones of one coach. They are the
-same with the outbox of pull request #89, whose text lists them as remaining limits:
+## 3. The failures, and which step ends them
 
-| | Failure | Evidence |
+Seen with the app's own `outbox.ts` and `pitchOps.ts` on two phones of one coach, and the same eleven with the outbox of #89
+[proven, `today.mjs`].
+
+| | Failure today | Old tabs | With the new app |
+|---|---|---|---|
+| T1 | Two goals from two phones: two goals on the timeline, score 1-0 until a reload repairs it | step 1 | step 1 |
+| T2 | The same, for good, when the match is ended in between | step 1 | step 1 |
+| T3 | Late goals on a finished match: score 1-2, recorded winner the team with 1 | step 2 | step 2 |
+| T4 | A late "start" makes a finished match active again | step 1 | step 1 |
+| T5 | A late "pause" turns a running match back from 5:00 to 2:00 | stays | step 2 |
+| T6 | Two swaps of one player: teams of 3, 2 and 1 | stays | step 2 |
+| T7 | Signal lost between a goal and its score: everybody sees the goal and 0-0 | step 1 | step 1 |
+| T8 | A match is ended while another phone holds unsent goals | step 2 reports them | step 2 reports them |
+| T9 | Both phones end the match differently: the second is told "saved" and shows its own result | stays | step 2 |
+| T10 | "Start next match" on two devices makes two matches with one number | step 1b | step 1b |
+| T11 | A card taken back never reaches a visitor's page | step 1 | step 1 |
+
+Nobody can prevent T8: the goals are on a phone that can't be reached. But they are neither applied to a match that is over
+nor lost: the phone lists them by name (#89), and the coach corrects the match on the booking's page.
+
+#89 already stops one order of T6 (the first player of the late swap is gone) but not the other (the second one is gone)
+[proven, `today.mjs` T6].
+
+Two smaller ones: "Return early" without signal is lost [read], which step 2's app change ends. And an undo whose event is gone
+already lowers the score from an old number until the repair [reasoned], which step 1 ends.
+
+## 4. Step 1: the database counts the score
+
+`1-score-from-events.sql`. No new app is needed, and old open tabs profit as well.
+
+- **Locked first.** Before anything happens to an event, its match is locked. Then the goals are counted and `team1_score` and `team2_score` are set, in the same transaction.
+- **What an app sends as the score is replaced by the count.** The row is still updated: an answer of "0 rows" would make #89 report a change as refused that was not [proven S1 with both outboxes].
+- **A finished match stays finished, with its clock.** This holds for apps only. A migration, a repair or a service login may still change it [proven S5].
+- **`matches.state_version`** goes up with every change of the match, its goals, cards and swaps. A reader can tell that it is behind.
+- **The score is stored, not worked out by each reader.** About 15 files, the share images and open tabs read the two columns, and Realtime cannot publish a view.
+
+**Old scores are safe.** Some old matches may have a score that never was their events. Installing step 1 changes no row [proven S0].
+Only a goal that comes, goes or changes sides counts a match again, the same moment in which the booking's page does so today
+(`recomputeResult`). A card on such a match, or a repair of `period`, `minute` or suspensions, leaves it alone [proven S5].
+
+**Restoring a backup row by row is not safe by itself:** the goals put back would count the old match again (1-0 instead of 5-3
+in the test). The trigger has to be switched off around it, as the file says at the top [proven S5, both ways]. A normal dump
+loads the rows before it creates triggers [reasoned].
+
+**More messages for visitors, until their page changes.** A goal with assist sends 3 changes to a page today. With step 1 it is
+5, and a card 2 instead of 1. A page that listens to `matches` alone gets 3 and 1, and hears of everything, an undone card
+included [proven S6]. So the public page drops its subscription to `match_events` in the same release. It also asks for
+`id, state_version` every 60 seconds while a match is running: Realtime promises no delivery, and a deleted match is not announced.
+
+**Undo:** `1-rollback.sql`. The scores stay as they are.
+
+### Step 1b
+
+A unique index on session and match number. It cannot be built while a session has a number twice, and the query at the top of
+the file finds those [proven N0]. With it, "Start next match" on two phones makes one match. If the app ends a match at the very
+moment the next one is being set up by hand, nothing is saved, the app says so, and a second tap works [proven N1].
+
+## 5. Step 2: four functions and two rules
+
+`2-interim.sql`. Each function does everything or nothing, and only if the match is still as the phone saw it. They run with the
+caller's rights, like `finish_match`, so the existing rules decide who may. They can be sent twice.
+
+| Function | Says what the phone saw | Refuses |
 |---|---|---|
-| T1 | Two goals from two phones: two goals on the timeline, score 1-0. The next reload repairs it. | proven |
-| T2 | The same when the match is ended in between: wrong score for good, because the repair skips finished matches. | proven |
-| T3 | Late goals on a finished match: final score 1-2, recorded winner the team with 1. | proven |
-| T4 | A late "start" from another phone makes a finished match active again, with a winner and a running clock, next to the match that follows it. | proven |
-| T5 | A late "pause" turns a running match back from 5:00 to 2:00. | proven |
-| T6 | Two swaps of the same player: teams of 3, 2 and 1 instead of 2, 2, 2. | proven |
-| T7 | Signal lost between a goal and its score: every visitor sees the goal and 0-0 until that phone is back. | proven |
-| T8 | The match is ended on one phone while another holds two unsent goals; nothing notices. | proven |
-| T9 | Both phones end the match with different winners: the first counts, the second gets a success answer and shows its own result. | proven |
-| T10 | "Start next match" on two devices makes two matches with the same number; nothing in the database forbids it. | proven |
-| T11 | Taking back a card reaches no visitor's page: a delete is not delivered to a filtered subscription and `matches` does not change. | proven |
-| T12 | "Return early" tapped without signal is lost. | read |
-| T13 | An unsent undo finds its event gone and lowers the score again from an old number. The repair covers it until the match ends. | reasoned |
+| `swap_players` | both players, with the teams they were in | if one has moved: "One of these players is in another team by now." |
+| `undo_match_event` | the event, by its id | a swap whose players were swapped again. An event that is gone already is fine |
+| `set_match_clock` | the clock before the tap, and the clock after it | if the clock was changed on another device meanwhile |
+| `end_match` | the score | nothing: it answers `saved`, `score_differs` or `over_already`, **with the stored match**. The phone shows that, not its own idea |
 
-## 3. The shape
+**The clock needs no registered device.** The review proposed to take clock changes only from a device that has claimed the match.
+Comparing with what the phone saw does the same without a claim, a table or a question. A phone that was away has seen an older
+clock and is refused. A phone that was alone without signal sends "pause, go on, pause" one after the other, and all of them fit [proven I3].
 
-```
- phone                                    database
- ─────                                    ────────
- tap → command saved on the phone   →     apply_match_commands([...])
-       shown at once, on top of             1. may this person record this match?
-       the last server state                2. lock the match row
-                                            3. per command: seen before? in order? from the
- answer per command:                           device that holds the lease? possible now?
-   accepted / duplicate  → done             4. write events, clock, teams, result
-   refused               → to the list      5. the score follows from the events
-   deferred              → keep, later      6. keep the command and its decision
-                                          commit → `matches` changes → visitors are told
-```
+Two rules in the database hold **for every app version**:
 
-### New tables and columns
+- **A match never ends with a winner its score doesn't have.** An old tab with an old score is refused, and the server's message says what the score is now [proven I5]. Today's app only sends results that fit its own score (`decideResult`) [read].
+- **A goal, card or interception recorded at the pitch is refused when its match is over.** It can be told from a correction by hand: the match screen always sends the clock (`elapsed_seconds`), and the booking's page never does [read: `pitchOps.ts`, `SessionDetailPage.tsx:141-153`]. A goal that had been saved and is only sent again is not refused [proven I6]. **This needs #89 first:** the app on `main` would drop the goal and show a number, while #89 lists it by name.
 
-| Table | What |
-|---|---|
-| `matches.state_version` bigint | goes up with every change to the match or its events |
-| `matches.recorded_by` | `direct` (as today) or `commands`; set by the server only |
-| `match_commands` | every decided command: match, command id, user, device, seq, the whole body, accepted or refused, reason, effect, the time it happened, the time it arrived, the state version after it |
-| `match_leases` | one row per match: epoch, user, device, a label such as "Ahmad's iPhone", last contact, expiry, released |
-| `match_lease_history` | one row per epoch: who, which device and label, when, and whether it was a takeover. Names the phone in the list of uncounted entries. Not in the prototype, which keeps only the current lease |
-| `match_sync_leagues` | the leagues switched on |
-| `league_members` | people who may record without owning the league (section 11) |
+**The app's part is small.** The outbox needs no new kind of change: an insert into `rpc/swap_players` *is* the call, and both
+outboxes send it as it is [proven I1–I3]. An old tab that shares the queue can therefore send it too. What changes: the builders for
+swap, undo and clock, how the screen shows them while they wait, the end of a match, the words for a refused swap or clock, and "Return early" through the outbox.
 
-`match_events`, `matches` and `team_players` stay what every page, statistic and share image reads. There is no
-second copy of the truth: the history says *how* the match got there, the old tables say *what it is*.
+**An unknown function is not a refusal.** If step 2 is taken back while calls still wait on a phone, they are answered 404. #89 would
+list them as refused; the app release of this step has to keep them instead. Going back means: first the app, then, days later, the functions.
 
-**The id of the event is the id of the command** (the goal of a goal with assist, the first row of a swap).
-A phone without signal can therefore undo a goal the server has never seen, and a goal an old app version had
-already saved is recognised instead of being counted twice [proven M3].
+**What step 2 does not solve:** an old tab's own four-request swap, its pause and its undo [proven I8]. And two people who both
+enter the same goal, which only one recorder per match can prevent.
 
-## 4. Commands
+### Is that enough?
+
+For the web app with one coach per league, perhaps yes. The questions after a month: are there still refused entries, and do two
+phones really record one match? Step 3 is needed when
+
+- the mobile app is to record (it has no reason to learn the old way), or
+- somebody who does not own the league is to record, or
+- two people do enter the same match, and goals appear twice.
+
+## 6. Step 3, first version: one recorder, and commands
+
+Apps send what the coach did ("goal by Sami"), not rows. One database function decides each command in one transaction while it
+holds the match, and keeps it in a history. One device records a match at a time; taking over is a tap.
+
+An earlier, larger version of this was tested (section 11). This section has the corrected rules. **It has not been built or tested in this form.**
+
+### 6.1 The command
 
 ```ts
 interface MatchCommand {
@@ -107,9 +159,9 @@ interface MatchCommand {
   commandId: string          // uuid, made once at the tap, never changed
   matchId: string
   leagueId: string
-  deviceId: string           // uuid of this installation (browser storage or app)
-  leaseEpoch: number
-  seq: number                // per match and device, 1, 2, 3 … without gaps
+  deviceId: string           // uuid of this installation
+  leaseEpoch: number         // the claim it was recorded under (6.3)
+  seq: number                // the order on this phone, for people who read the history. Nothing is decided by it
   type: CommandType
   payload: object
   occurredAt: string         // the tap, in server time as this device knows it
@@ -119,435 +171,302 @@ interface MatchCommand {
 
 | Type | Payload | Refused when |
 |---|---|---|
-| `goal` | `playerId`, `assistId?`, `penalty?` | clock stopped; player not in one of the two teams; assist by himself or the other team |
-| `own_goal` | `playerId` | as goal. The server credits the other team |
-| `card` | `playerId`, `card`: yellow or red, `suspensionMinutes?` | as goal; `cards` is off for the league |
-| `interception` | `playerId` | as goal |
-| `swap` | `playerA`, `teamA`, `playerB`, `teamB` (where the phone saw them) | one of them is no longer there; `swaps` is off |
-| `undo` | `target`: command or event id | see section 8 |
-| `suspension_end` | `target` | no such open suspension (not in the prototype) |
-| `clock_start`, `clock_pause`, `period_end`, `period_start` | `period` for the last | the period is over, or not the next one |
-| `shootout_start` | none | score not level (not in the prototype) |
-| `finish` | `team1Score`, `team2Score` (what the coach saw), `penalties1?`, `penalties2?`, `nextMatchId` | another score; level and no shoot-out given although the format needs one |
-| `lost` | none | never: it only fills a gap in `seq` (section 9) |
+| `goal` | `playerId`, `teamId`, `assistId?`, `assistTeamId?`, `penalty?` | the clock is stopped; the player is not in `teamId`; `teamId` does not play. **Never because of the assist** |
+| `own_goal` | `playerId`, `teamId` | as goal |
+| `card` | `playerId`, `teamId`, `card`, `suspensionMinutes?` | as goal; `cards` is off |
+| `interception` | `playerId`, `teamId` | as goal |
+| `suspension_end` | `target` | there is no such open suspension |
+| `swap` | `playerA`, `teamA`, `playerB`, `teamB`: the teams they leave | one is no longer there; `swaps` is off |
+| `undo` | `target`: the event, which has the id of its command | a swap whose players were swapped again |
+| `clock_start`, `clock_pause`, `period_end`, `period_start`, `shootout_start` | `period` for `period_start` | not possible in this state |
+| `finish` | the score the coach saw, and the shoot-out if there was one | another score; a shoot-out is missing |
 
-Every type is also refused with `match_finished` once the match is over.
+- **`teamId` is the team the player was in at the tap.** Without it, a goal entered after a swap goes to the wrong side (review, M2).
+- **Own goals.** In the command, `teamId` is the player's **own** team, the same meaning as everywhere else. In the table, `match_events.team_id` of an `own_goal` stays the team it **counts for**, because every reader relies on that. The server turns it round: `team_id` is the other one of `team1_id` and `team2_id`. The mobile track's convention is confirmed.
+- **Assists.** The web app offers the players of both teams on the pitch, the scorer's own first (`GoalDialog.tsx`, `MatchTrackerPage.tsx:662`), and stores the assist with that player's own team. So the server accepts an assist by any player of the two teams except the scorer. If an assist can't be counted (the scorer himself, or not on the pitch), **the goal counts without it** and the answer says `assistIgnored`. The mobile app may go on offering the scorer's team only.
+- **The event's id is the command's id.** A phone can undo a goal the server has never seen, and an old app's goal is recognised and not counted twice [proven earlier, M3].
+- **The rules of `matchRotation.ts` exist a second time, in SQL.** A test compares both over 1800 cases [proven earlier, R1] and has to become part of the repo's tests.
 
-The phone names players. It never sends a team for a goal, a score to store, a winner or the next two teams:
-the server works them out from `team_players`, the events and the session's format. The rules of
-`matchRotation.ts` therefore exist a second time, in SQL. A test compares both over every combination of
-format, score, shoot-out and queue [proven R1, 1800 cases] and has to become part of the repo's tests.
+**Why no checked sequence** (review, M5). The first design demanded 1, 2, 3 without gaps. Two tabs of one browser are one device,
+both take 5, and a real goal is refused for good. Order does not need the number: a phone sends one request at a time and goes on
+only when the first waiting command has been answered, and a copy that arrives late is recognised by its id. `seq` stays in the
+envelope because the mobile app has it and it helps to read a history.
 
-### One function, not one per type
+### 6.2 Answers, and when a command may leave the phone
 
-```sql
-apply_match_commands(p_commands jsonb) RETURNS jsonb                          -- 1 to 50, one match, one device
-acquire_match_lease(p_match_id, p_device_id, p_device_label, p_take_over)     -- also the renewal
-release_match_lease(p_match_id, p_device_id)
-```
-
-- **One function**, because a list recorded without signal must be applied in order and under one lock. With one
-  function per type, order and the lock would be the client's problem again.
-- **`SECURITY DEFINER`, `search_path = ''`, execute for `authenticated` only.** `finish_match` and
-  `confirm_teams` are invoker functions because the table rules decide. Here a referee has no table rights at all,
-  and direct writing is to be closed later. The price: this function must check every right itself, so the
-  check is one shared helper (`can_record_match`) and the first thing that happens. What only the function itself
-  needs lives in a schema the API does not expose [proven P2].
-- **The transaction** is the request. `SELECT … FOR UPDATE` on the match row comes first; `finish_match` takes the
-  same lock, and an event inserted by an old app needs a share of it for its foreign key. All commands on one match
-  therefore happen one after the other; different matches do not wait for each other.
-- **Inside a list every command has its own savepoint.** One that can never be saved (a bad id, a negative time) is
-  refused as `invalid` and the ones after it go on [proven C15]. A lock that could not be had, a timeout or a full disk is
-  an error of the whole request: nothing is kept and the phone sends the same list again.
-
-### Answers are data
-
-A command's fate is never an exception. An exception rolls back the history as well, and the answer would be
-an error text the app has to interpret.
-
-| Status | Meaning | What the phone does |
+| Status | Meaning | The phone |
 |---|---|---|
-| `accepted` | done now | removes it from the queue |
-| `duplicate` | decided before; that decision is in `original` | acts on `original` |
-| `refused` | decided, final, kept in the history | moves it to the list for the coach; **never sends it again** |
-| `deferred` | **nothing was decided** | keeps it and everything after it, tries again later |
+| `accepted` | done now | done |
+| `duplicate` | decided before; `original` has that decision | does what `original` says |
+| `refused` | decided, and kept in the history | moves it to the list for a person. Never sends it again |
+| `deferred` | nothing was decided | keeps it and everything after it |
 
-`deferred` is an addition to the shared contract. Without it "your account is disabled", "a command before
-this one is missing" and "this database is older than your app" would have to be refusals, and a goal would end
-up in a list although it could have been saved an hour later.
+**Only `accepted`, `duplicate` or `refused`, written by the function for this command, takes it out of the queue.** Every other
+answer (400, 401, 403, 404, 409, 5xx, none) means: keep everything, stop, try again later, and show it if it lasts. A wrong
+migration, a missing function or a gateway with a bad day must not be able to throw goals away.
 
-| Reason | Status | Coach sees |
-|---|---|---|
-| `seq_gap`, `after_deferred` | deferred | nothing; the phone closes the gap itself |
-| `not_allowed` | deferred | "This account can't record this match any more. 3 entries are kept on this phone." |
-| `not_enabled` | deferred | "Recording this way is switched off. 3 entries are kept on this phone." |
-| `unsupported_version` | deferred | "Waiting for an update on the server." |
-| `taken_over` | refused | "Recorded here while another phone had taken over. Not counted." |
-| `no_lease` | refused | should not happen; shown like the one above |
-| `match_finished` | refused | "The match had already been ended." |
-| `match_gone` | refused, not stored | "This match was deleted." |
-| `clock_not_running`, `player_not_playing`, `assist_not_possible`, `swap_outdated`, `later_swap`, `score_differs`, `needs_penalties`, `feature_off`, `event_unknown`, `not_undoable`, `period_over` | refused | one sentence each, naming the player and the time |
-| `id_reused`, `seq_reused`, `invalid` | refused | "Couldn't be saved", with the details for support |
+**`deferred` has a way out.** Its reasons are `not_enabled`, `unknown_match` and `newer_version`. After a minute the screen says
+which entries wait and why, in words with player and time, with **Copy** (to paste them into a message) and **Discard** (asks first).
+Without that, a right that was taken away would block the queue for ever. The same list shows what an HTTP error holds up.
 
-Over HTTP: no answer, 401, 408, 429 and 5xx mean *keep and try again*, as in the outbox of today. 400 means the
-list itself is malformed, a mistake in the app: it sends the commands one at a time and puts the one that fails
-aside like a refused one.
+- **`unknown_match`** is one answer for "deleted", "never existed" and "not yours". The first design refused commands for a match it did not know and kept nothing of them (review, M4).
+- **`v`:** a newer one than the server knows is `newer_version`, deferred. A missing or outdated one is refused as `app_too_old`, because waiting would not help.
+- Bad values inside a command are that command's refusal (`invalid`), and the ones after it go on [proven earlier, C15]. A collision with another row is an error of the request instead, because another try can work.
 
-### What this adds to the contract agreed with the mobile track
+### 6.3 Who records: the claim
 
-The agreed envelope is unchanged. Added, with the reason in the section named:
+1. **Opening a match claims nothing.** It shows the match and who records it. A coach who only looks must not send another one away (review, M1).
+2. **The first recording tap claims it** ("Start", or a goal). The claim says which epoch the phone saw (0 for a match nobody has recorded) and is granted only if that is still so: `claim_match(match, device, label, seen_epoch)` gives epoch `seen + 1`. The same call sent twice gives the same answer.
+3. **The claim may wait in the queue like any command.** The phone knows the number it will get. So a coach who opened the match with signal can start it without. If somebody else was first, his commands are late entries (6.4).
+4. **Another phone records:** it is named, with its last contact. **Take over** is a second tap, needs signal, and claims from the epoch that was shown.
+5. **Renewing never grants anything.** `renew_match(match, device, epoch)` says that this phone is still there and hears who the recorder is. In the first design a forgotten screen could get a released match back by renewing (review, S3). There is no release any more, because the question costs one tap.
+6. **Time takes nothing away.** The last contact only decides whether the question says "is recording right now" or "last contact 6 minutes ago, it may be recording without signal". A phone without signal goes on for as long as it likes [proven earlier, C6].
+7. **The question also comes** when this match, or the one before it in the session, was recorded the old way: an old tab may be about to start it.
 
-1. `v`, the format of the command (below).
-2. A fourth answer, `deferred`: nothing was decided, keep the command (above).
-3. The event's id is the command's id; an undo may name either, because they are the same (section 3).
-4. `payload.adopts`: counting a refused command later is a new command that names the old one (section 7).
-5. The type `lost`, for a number in `seq` whose command no longer exists on the phone (section 9).
-6. Opening a match asks for the lease and can be answered `off`. The web app then records as today; **the mobile app never writes to the tables** and can only watch.
-7. After being away a phone sends its queue first and asks for the lease second, and it never takes over without a tap (section 7).
-8. One request holds 1 to 50 commands of one match and one device, each up to 4000 characters.
+The epoch is a fence: a command under an older epoch changes nothing [proven earlier, C7, C8]. Only the database's clock counts for "last contact".
 
-### Versions
+**The trade-off, openly.** A phone without signal can always go on; the price is that its entries may not count if somebody took
+over meanwhile. Nobody is locked out by a dead phone; the price is that a person has to say so. Ruled out is the worst case, both
+records being applied.
 
-`v` is per command, not per app, because a queue outlives an update. The server lists the versions it knows; a
-newer one is `deferred`, not refused. A field that older servers may ignore needs no new `v`; a new meaning does.
-A version is dropped from the server only when no command with it has arrived for 90 days.
+### 6.4 Late entries
 
-## 5. Sending twice, and lost answers
+After a takeover the first phone still sends what it recorded. Those commands are `refused` as `taken_over` and kept. Both phones
+show them, with player and time: "Not counted, from Ahmad's iPhone: ⚽ Sami 3:10".
 
-- The id is made at the tap and saved with the command before anything is sent.
-- Known id, same content: `duplicate` with the first decision, also for a refusal. Ten copies at the same moment give one
-  goal and ten equal answers [proven C3]. A request the phone had given up on is recognised when it is sent again [proven C4].
-- Known id, other content: `id_reused`, nothing changes [proven C5]. "Same content" compares the whole command as `jsonb`, so
-  the order of the fields does not matter.
-- The id is unique **per match**. A global one would tell a stranger whether an id exists in another league.
-- **How long ids are kept:** the history of a match stays 180 days after its end. Afterwards a very late copy of a command is not
-  recognised any more, and does no harm, because a finished match refuses every command. Rough size: under 1 KB per
-  command, 20 to 60 per match, so a league that plays weekly uses some tens of MB a year [reasoned].
+**Nothing is counted by itself, and there is no "Count it" button in the first version.** "Enter again" opens the ordinary question
+with that player and time filled in. What the coach confirms is a new command, with the team the player is in now. If he has changed
+sides since, the coach corrects the match after its end, where he chooses the team. The button of the first design credited the wrong
+team after a swap and needed rules of its own.
 
-## 6. The score
+### 6.5 Times, undo, the end of a match
 
-**Stored and maintained, not worked out by each reader.** A trigger on `match_events` sets `team1_score` and
-`team2_score` in the same transaction; a trigger on `matches` replaces any score an app sends with the counted one.
+- **`occurredAt`** counts, but never as later than now, never as earlier than the command before it, and **never as earlier than the claim**. Without the last rule, a phone that is an hour slow starts the clock an hour ago (review, S2). An event shows the clock the coach saw.
+- A claim that waited in the queue was made without the server's clock, so for it the limit is the moment the phone last heard from the server [reasoned].
+- **Undo** takes back the event it names, with its assist. A second undo does nothing. Swaps are undone from the end of the chain [proven I2 with step 2].
+- **The end of a match needs signal in the first version, as on the web today** (`withSettledScore` waits until everything is sent). `finish` carries the score the coach saw; the server works out the result and the next match.
+- **So a pitch with no signal at all stops after the first match.** That is no step back from today, but it matters more for a referee app, and the owner should know. What the coach can do: record the whole first match, then find signal for a few seconds, or use another phone's hotspot, to end it and open the next one. From there he needs none until that match's end. If there is none all evening, he enters the other results afterwards on the booking's page. Ending without signal worked on the server in the earlier prototype (C13) and is the first thing to bring back (section 8).
 
-- Every reader stays as it is (about 15 files, the share images, open tabs). A view or a computed column would
-  need all of them changed, and Realtime cannot publish a view.
-- It already helps the app of today: with this step alone, T1, T2, T4, T7 and T11 are gone with the unchanged web client
-  [proven S1–S4 and a second run of the failures]. T3, T5, T6, T8, T9 and T10 remain.
-- **The lock has to come before the count.** An `UPDATE` that counts by itself loses a goal when two inserts overlap, because
-  after waiting it still uses the count from before [proven S2, both ways].
-- What counts: `goal`, `penalty_goal`, `own_goal` (its `team_id` is the team it counts for), as in `scoreFromGoals`. A shoot-out
-  never counts; it stays in `penalties_team1/2`.
-- **An undo deletes the event row**, as today. A row marked "taken back" would be counted as a goal by every reader that
-  does not know the mark, open tabs first of all. The history keeps both commands and the removed row.
-- **Awarded results** (3-0 because a team did not show up) do not exist in the app. If wanted later, they are a result with
-  a reason, not invented goals: statistics count goals per player.
+### 6.6 The function
 
-**Old matches whose score disagrees with their events** are not touched by the trigger until somebody edits them. Before
-this step goes live a read-only query lists them, and the owner decides about each.
+`apply_match_commands(p_commands jsonb)`: 1 to 50 commands of one match and one device, up to 4000 characters each.
 
-**Finished matches** keep their status and clock whatever arrives late [proven S4]. Editing one by hand is a different thing
-from recording: no lease, the owner only, from the session page. It becomes
-`correct_match(p_match_id, p_expected_version, p_change)`: add a goal, remove a goal, choose the winner of a
-level match. One transaction, the result worked out by the same rules as `recomputeResult`, refused when
-`state_version` is not the one the page showed, and kept in the history. As today it does not change the matches that
-followed. **Not in the prototype; it has to exist before the first league is switched on** (section 13).
+- **The match row is locked first.** Then all commands are decided in order, each with its own savepoint. Everything is one transaction, so sending the list again is always safe.
+- **`SECURITY DEFINER`, `search_path = ''`, for `authenticated` only**, with one helper that says who may record and is asked first. Its inner functions live in a schema the API does not expose.
+- **Known id, same content:** the first decision again. **Known id, other content:** refused. Ids are unique per match [proven earlier, C3–C5].
+- **History:** `match_commands` has every decided command as it arrived, with user, device, epoch, reason and effect. `matches`, `match_events` and `team_players` stay what everybody reads. An undo deletes the event row, as today, because a row marked "taken back" would be counted by every reader that does not know the mark.
 
-## 7. The lease
+### 6.7 Old app versions
 
-A lease is a row: this match, epoch 4, this account on this device. Rules:
+An open page keeps its old code until it is loaded again [read: `registerType: 'autoUpdate'` without a reload]. So only the database
+can keep old and new apart, and **a match is written either directly or with commands, never both**. `matches.recorded_by` says
+which. It changes when a new app claims the match, in a league that is switched on.
 
-1. **Opening a match** asks for it. Free, or released by the one before: granted at once.
-2. **Held by another device:** the answer says which one and when it was last heard from. Nothing is taken without a
-   person, not even after the lease has run out.
-3. **Taking over** is a button. The epoch goes up by one; from that moment the server refuses the old epoch.
-4. **The same account on the same device keeps its epoch**, also after an hour without signal [proven C6]. The epoch
-   changes only when the recorder changes.
-5. **Renewal** every 20 seconds while the match is open and there is signal, and with every list of commands. Expiry is 60 seconds
-   after the last contact. It decides which question is asked, not who may record:
+- **The guard** refuses direct writes to a match recorded with commands. It looks first, and only locks a match that still seems free: without the lock a goal slips in during the switch, and without the first look there are deadlocks [proven earlier, M2, M4].
+- **An app that says nothing about itself gets 503.** Both outboxes take it as "later" and keep the change [proven earlier, M1]. The honest cost: that phone says "No signal", its queue stands still for other matches as well, and it stays so until the page is loaded again. An old phone that has run into this does *not* take turns with a new one; the earlier test only showed that with a fresh phone each time (review, S6).
+- **An app that can read it gets a specific answer.** From step 2's release on, the web app names its version in `x-client-info`, a header `supabase-js` sends anyway. It reaches the database [proven I9, locally]. Such an app is told "recorded on another device" and lists the entry. The header only chooses the words. It gives no rights.
+- **The moment of the switch** can fall between the four requests of an old tab's swap and leave the teams uneven (review, S5). Step 2 makes a swap one request, which leaves only tabs from before. The claim warns when the two teams are not the size they started with.
+- **A later function that runs with its owner's rights passes the guard.** A test lists all such functions that write these three tables, so a new one is noticed.
+- **Order of checks:** "switched off" is answered before "match is over", so an app in a league that is off never sees a new message.
 
-| | Question on the second phone |
-|---|---|
-| last heard from under 60 s ago | "Ahmad's iPhone is recording this match right now. Take over?" |
-| longer ago | "Ahmad's iPhone is recording this match. Last contact 6 minutes ago: it may still be recording without signal. If you take over, what it recorded since then will be shown to you and not counted by itself." |
-| an older app version recorded something | "This match is being recorded with an older version of the app. Take over?" |
+**Taking it back.** `switch_off` opens all matches of the league for the old way, finished ones included, so the booking's page works
+again after the app has been rolled back (review, S4). Goals that old phones still hold for finished matches are refused by step 2's
+rule. It is an emergency measure: what somebody entered again meanwhile is there twice. The history table is renamed and not dropped,
+because it has entries nobody has looked at yet.
 
-6. **Handing over** (leaving the match with nothing waiting) releases it, so the next device is not asked [proven C16].
-7. **The end of a match** gives the same device the next match's lease with epoch 1.
+### 6.8 Corrections, and closing a booking
 
-Two phones that ask at the same moment: one is granted, one is told who has it [proven C2]. A takeover during a running list:
-the list is applied whole before it, or refused whole after it [proven C8].
+- **A finished match** recorded with commands is corrected with `correct_match(match, seen_version, change)`: add or remove a goal, choose the winner of a level match. It is for the owner only, needs no claim, has the team chosen by hand, is refused if the match changed meanwhile, and is kept in the history. **It has to exist before the first league is switched on.**
+- **Closing a booking** while a match in it is being recorded asks: "Match 5 is being recorded on Ahmad's iPhone. Close anyway?" Afterwards its commands are refused as `session_closed` and listed. Today this passes silently (review, S9).
 
-**Why expiry does not free the match.** With an ordinary lease, a phone that has been away for a minute has lost the right
-to write. Here that is the normal case: the coach stands on a pitch without signal and records. The trade-off, openly:
+### 6.9 Who may do what
 
-- *A phone without signal can always go on.* The price is that the server cannot promise it will count what is
-  recorded there: somebody may take over meanwhile.
-- *Nobody is locked out by a dead phone.* The price is that a person has to say so, and may have to sort out a few
-  events afterwards.
-- What is ruled out is the worst case: both records being applied, and goals counted twice.
+In the first version only the league's owner records, on any of his devices. The superadmin does not, as today. The commands of a
+disabled owner wait, and go through when he is enabled again. `cards` and `swaps` are refused where they are off; today they are only hidden.
 
-**Whose time decides.** Phone clocks were a minute wrong in practice (`src/lib/serverClock.ts`). Expiry and epochs use only the
-database's clock. The lease answer carries the server's time, so each recorder measures its own difference when it opens a match.
+**Referees (step 4)** get a table `league_members`: account, league, one session or one match, an end time, and the time it was
+revoked. **They get no table rights.** They record through the function only, and a right that is revoked ends at the next request
+[proven earlier, P3]. The mobile track lists what the app side needs (accounts, the list of leagues, an invitation).
 
-**The old phone comes back after a takeover.** It sends its queue first, then asks for the lease.
+### 6.10 What changes for the mobile track
 
-1. Every command carries the old epoch, so all of them are `taken_over` and kept in the history. Nothing is applied [proven C7].
-2. The old phone lists them and turns into a watching screen.
-3. The recording phone shows: "2 entries from Ahmad's iPhone aren't counted: ⚽ Sami 3:10, 🟥 Omar 4:02." Clock changes are not
-   offered; the new recorder has run the clock since.
-4. **Count it** sends a *new* command that names the old one (`payload.adopts`). It gets the time and place on the
-   timeline the event had. Each can be counted once, whoever taps [proven C7]. **Leave it out** hides it on that phone.
+1. `teamId` in goals, cards and interceptions is required, as the mobile app has it. Own goals carry the player's own team. Assists: 6.1.
+2. `seq` is never a reason for anything. The type `lost`, `payload.adopts` and the reasons about gaps are gone.
+3. Opening claims nothing. The claim comes with the first recording tap and may wait in the queue. Renewing never grants. There is no release.
+4. Only a decision of the function removes a command. Entries that wait for long need Copy and Discard.
+5. `unknown_match` replaces `match_gone` and `not_allowed`, and it is deferred.
+6. No end of a match without signal yet. `finish` has no `nextMatchId`.
+7. In a league that is off (`off`) the mobile app watches. It never writes tables, and it does not use step 2's functions.
+8. One request at a time, 1 to 50 commands of one match, and the queue first when the signal is back.
 
-Why they are not applied by themselves, even those from before the takeover: the person who took over saw 0-0 and may have entered
-the missing goal himself. The server cannot tell "the same goal entered twice" from "two goals". A person who was
-there can, and the screen helps him by pointing out an equal entry ("same player, 40 seconds apart").
+## 7. Getting there
 
-## 8. Undo
-
-An undo names the event it takes back. Today it means "the last one on my screen".
-
-- **Goal with assist:** both rows go, the score follows [proven C10].
-- **After later events:** allowed for goals, cards and interceptions [proven C10]. The button goes on offering the last event; the timeline
-  can offer the others.
-- **Twice** (two taps, two screens): the second is accepted and does nothing. It never reaches the event before [proven C10].
-- **Something that was refused:** accepted, does nothing, and the phone drops the refused command together with its undo. Nobody has to look at either.
-- **Swaps** move players, so a later swap may build on an earlier one. Undoing is possible only while both players are still where
-  *this* swap put them; otherwise `later_swap`: "Undo the later swap first" [proven C11]. A goal scored in between stays with the team it counted for.
-- **Clock commands** are not undoable, as today; the coach pauses or starts again.
-- **After the end of the match:** refused; the session page corrects.
-
-## 9. Recording without signal
-
-- The queue belongs to the account and the device, as in pull request #89, and is saved before anything is sent. Shown is
-  *last state from the server + the commands still waiting*, as `overlayPending` does today.
-- **Order:** one list at a time, in the order of `seq`. Matches of one session go in order too, because the next
-  match exists only once the one before has been ended. Sessions and leagues do not hold each other up.
-- **A gap** (`seq` 7 arrives, 6 never did) holds everything from 7 on; the answer names the number expected [proven C9]. It
-  happens when two requests overtake each other, and solves itself.
-- **A gap that cannot be closed** (the phone's storage was damaged) would hold the queue for ever. The phone then sends `lost` for the
-  missing number and tells the coach that one entry was lost on this phone [proven C9].
-- **Partial lists:** a list is one transaction. Either its decisions are all saved or none is, and sending it again is always safe.
-- **Size:** up to 50 commands, each up to 4000 characters. Fifty took 0.1 to 0.2 seconds on the test computer, one under 15 ms [measured L2, no network].
-  On a weak signal a small list gets through more often: start with 10, and double after each success.
-- **Late commands for a finished match** are refused as `match_finished` and listed. If the match should have had that goal, the owner
-  corrects it, and sees the result change while he does.
-- **The clock.** `occurredAt` is used, but never as later than now and never as earlier than the last accepted command. Ten minutes recorded without
-  signal give the right clock afterwards; a phone an hour fast or slow moves nothing by an hour [proven C14]. A command that came too late keeps its own time,
-  or an event counted later would land at the wrong place on the timeline.
-- **The end of a match without signal** works on the server: the phone chooses the next match's id and can send the end and the next
-  match's first goals together [proven C13]. Today the app insists on signal there. Recommended: keep that in the first version, allow it later (decision 4).
-
-## 10. Conflicts in plain words, and what visitors see
-
-The recorder's screen never asks a technical question. Beyond the texts in sections 4 and 7:
-
-- **On top of the match:** "Recording on this phone" / "Watching: Ahmad's iPhone is recording" with **Take over** / "Recording without signal, 4 entries waiting".
-- **Ending a match with another score than the server's:** "The score is now 2-1, not 1-1. Please check and end the match again." A goal and the end of the
-  match racing each other end either with the goal counted and that message, or with the match ended and the goal in the list, never with a
-  winner that contradicts the score [proven C12].
-
-### Realtime
-
-Published today: `matches` and `match_events` with all columns, `sessions` with id and status. The public page listens
-to all three and loads the whole session again 200 ms after anything arrives.
-
-- **What is sent: "something changed, the match is now at version 17".** In practice this is the `matches` row, which is published anyway
-  and changes with every command, a card and its undo included [proven L1]. The page stops listening to `match_events`, which saves
-  a message per event and ends T11.
-- **Order and loss.** Realtime promises no delivery. The version makes that harmless: a page ignores a version it already has, and loads the state
-  when it sees a higher one. Versions may skip; only the state counts, never a sum of messages.
-- **Reconnecting:** `useRealtime` already loads again when the channel is (re)joined, the browser is online again, or the page is visible again. New: while a match
-  is running, ask for `id, state_version` every 60 seconds and load only when it differs. That also covers deleted matches.
-- **Load.** Supabase checks every change against every listener's rules, and its documentation lists 200 connections and 100 messages a second for the Free plan, 500 and 500
-  for Pro. A goal sends two messages per visitor today, so a hundred visitors are already 200 at one moment. Which plan the project has was not looked up. Past some hundred visitors
-  the answer is a small public broadcast from the database ("match, version"), fed by the same number; nothing else in this design would change.
-- **Lease renewals are never published.** `match_leases` is a table of its own for that reason, and because who records on which phone is nobody else's business.
-
-## 11. Who may do what
-
-| | Record | Take over | Correct a finished match | Read the history |
-|---|---|---|---|---|
-| owner of the league | yes | yes | yes | yes |
-| referee with a right to the match, its session or the league | yes | yes | no | yes, of those matches |
-| superadmin | no, as today | no | no | no |
-| other coaches, visitors | no | no | no | no |
-
-**`league_members`:** account, league, and optionally one session or one match; an end time; the time it was revoked. The owner
-writes it. A referee gets **no table rights**: he records through the function only, and the rows he may touch are the function's business
-[proven P3]. Reading the session works through the public rules.
-
-- **Revoked while without signal:** the next request is answered `not_allowed`, at once, although the login is still valid. Nothing is stored. His entries stay on his phone, and the
-  screen says so; if he gets the right back, they go through [proven P3].
-- **A right that simply ran out:** proposed is that commands under an epoch granted *before* the end still count for 24 hours, so a referee who recorded the last
-  match without signal does not lose it at midnight. Taking over or opening another match is not possible in that time. Not in the prototype, which stops at the end time.
-- **Disabled accounts** (the owner's, or the referee's): nobody records in that league; commands wait and go through when the account is enabled again [proven P4].
-- **Features:** `cards` and `swaps` are today only hidden in the app. The function refuses them. This is new and deliberate.
-- A stranger gets the same answer for a match that exists and one that does not [proven P1].
-
-**Direct table writes** by the owner stay possible for matches recorded the old way. For a match recorded with commands a guard (triggers on `matches`, `match_events`,
-`team_players`) refuses them, also from the owner's own login, and also `finish_match` [proven M1]. It tells an app from the server's own functions by the database role, not by a flag an app could set.
-Deleting a whole match or session stays the owner's right.
-
-## 12. Old and new app versions on one match
-
-This is the hardest part. An installed web app or an open tab can run for days with code from before. `registerType: 'autoUpdate'` replaces the service worker, but an
-open page keeps its old code until it is loaded again [read]. No flag in the new app can stop the old one; only the database can.
-
-**The rule: a match is written either directly or with commands, never both.** Merging the two on one match was considered and rejected: an old phone's score and clock are absolute values
-without a place in the order, and its undo says "the last one", not which one.
-
-**The moment of the switch** is the first time a new app opens the match, in a league that is switched on:
-
-- Match not started, no events: switched silently.
-- Already being recorded: the new app asks first (section 7). Until a person says yes, the old app goes on as before [proven M3].
-- An old app's goal arriving in that very moment: if the match still seems free, the guard takes its lock and looks again. A guard that looks only once lets that goal in, into a
-  match that is already recorded with commands [proven M2, both ways].
-- In one session, old and new may take turns, match by match [proven M6].
-
-**What the old phone does then.** The guard answers with HTTP 503. The outbox of `main`, and that of pull request #89, take that as "the server can't just now": they keep the change and everything
-behind it on the phone [proven M1 with both]. Any ordinary refusal would make the version on `main` **delete** the goal and show a number. The honest cost:
-
-- The old screen goes on showing its own goals and says "No signal", which is not the reason. The message for the real one ("Reload the page") reaches only the actions outside the outbox.
-- Its queue stands still, also for other matches, until the page is loaded again.
-- "End match" does not work there.
-
-**After the reload** the new version finds old entries for a match with commands. It does not send them. It lists them like entries after a takeover: goals, cards and interceptions can be counted with one tap, under their
-old id, so one that had reached the server before is not counted twice [proven M3 for the id; the screen is not built]. Old scores and clock values are dropped, because the server has its own. Old swaps and undos are shown in words, to do again by hand.
-
-**Back to the old way** (`switch_off` for a league): open matches accept direct writes again and an old app goes on at once [proven M5, M6]. What it had held then goes through as well [proven M6], so a goal that somebody entered again meanwhile is there twice; the coach of that match has to look at the timeline once. Commands still on phones are `not_enabled` and stay there.
-When the league is switched on again, the epoch goes up even for the same phone, so nothing from before slips in [proven M5]. Finished matches stay guarded, because an old phone may still hold goals for one of them [proven M6].
-
-**What the rule does not solve:** a match that is recorded by two *old* phones keeps T3, T5, T6, T8 and T9 until its league is switched on and the phones have the new version.
-
-## 13. Getting there
-
-Each step is released, watched and undone by itself. A database step always comes before the app that needs it, as in earlier releases. Every step needs the owner's go-ahead.
+A database step always comes before the app that needs it. Every step needs the owner's go-ahead.
 
 | | Step | Who notices | Undo |
 |---|---|---|---|
-| 0 | Pull request #89 live for two weeks. Read-only queries on the live data: scores that disagree with their events, match numbers used twice in a session. The app offers "New version: reload" outside a running match. | coaches: refused entries are listed | the previous app version |
-| 1 | **The database counts the score**, finished matches stay finished, `state_version`. The public page then listens to `matches` only and asks every 60 s. | T1, T2, T4, T7 and T11 are gone, also for old tabs | drop two triggers and the column; the scores stay as they are. The public page must treat a missing version as "always load" |
-| 1b | Match numbers unique per session, once step 0 has shown that none is used twice. `finish_match` and "Start next match" take the match that is there already. | T10 is gone | drop the index |
-| 2 | Tables, functions and guard, with every league **off**. | nobody: the app works as before and the existing database rules tests pass [proven C1 and section 15] | `2-rollback.sql` |
-| 3 | The web app learns commands: it asks for a lease, and on `off` it works as today. `correct_match`, the list of uncounted entries, the handling of old queues. | nobody, while off | switch off what is on, **then** the previous app version |
-| 4 | Switched on for a test league, then one real league for three match days, then one after the other. | the coaches concerned | `switch_off` for the league, in the middle of a match if need be |
-| 5 | The mobile app. It knows commands **only**. In a league that is off it can watch but not record. | | not offering it |
-| 6 | Referees: `league_members`, accounts, screens. | owners | revoke all rights |
-| 7 | Closing the old way: 30 days without a direct write, then commands for every new match. Later the owner loses insert, update and delete on `match_events` and most of the update on `matches`, and `finish_match` goes. | an app version months old | put the rules back |
+| 0 | #89 live for two weeks. Read-only on the live data: scores that aren't their events, match numbers used twice | refused entries are listed by name | the app before |
+| 1 | `1-score-from-events.sql`; then the public page listens to `matches` only | T1, T2, T4, T7 and T11 are gone | `1-rollback.sql`; the page treats a missing version as "always load" |
+| 1b | The index, once no number is used twice | T10 is gone | drop it |
+| 2 | `2-interim.sql`, then the app that uses it | T3, T5, T6 and T9 are gone; late goals are listed | the app first, the functions days later |
+| | **Look at it for a month** | | |
+| 3a | Tables, functions and guard, every league **off**; `correct_match` | nobody | rename the history, drop the rest |
+| 3b | The web app learns commands; on `off` it works as in step 2 | nobody, while off | switch off, **then** the app before |
+| 3c | A test league, then one real league for three match days, then the others. Never while a match is open | those coaches | `switch_off` |
+| 3d | The mobile app | | not offering it |
+| 4 | Referees | owners | revoke all rights |
+| 5 | Commands for every new match; the owner loses direct writing to `match_events` and most of `matches` | very old apps | put the rules back |
 
-- **Backfill:** none. Old matches stay `direct` and have no history, which is true: nobody recorded one. `state_version` starts at 0.
-- **The switch is a table, not a feature key and not a column of `leagues`.** Feature keys belong to the account, and an owner may update his own `leagues` row, so he could switch himself on by accident. Only the superadmin writes the table.
-- **Switch a league on while no match is open.** The guard takes no lock at all for leagues that are off, so a write that started a few milliseconds before the switch could otherwise slip past it [reasoned].
-- **The order in step 3's undo matters.** Going back to an app without commands while leagues are on would leave coaches with an app the guard refuses.
-- `scripts/backup.ts` lists its tables and has to learn `match_commands`, `match_lease_history` and `league_members`. Deleting a league or a match removes its history with it.
+- **Backfill:** none. Old matches have no history, which is true. The switch per league is a table of its own that only the superadmin writes.
+- **Watching it:** each night, the number of matches whose score isn't their events (expected: the old ones from step 0) and of finished matches whose winner the score doesn't have (expected: the old ones). From step 3 on, refusals by reason from the history. How many old tabs still write is in the API log as requests without the version header, for as long as the plan keeps that log.
+- `scripts/backup.ts` has to learn the new tables of step 3. The note about restoring belongs next to it with step 1.
 
-**Watching it work:**
+## 8. What was cut, and when it may come back
 
-- each night, a count of finished and open matches whose score differs from their events; expected 0;
-- from the history: refusals per reason and day, takeovers, entries never counted, the time between `at` and `received_at` (how long phones are really without signal);
-- direct writes still happening, per league and day, counted by the guard into a small table, as the measure for step 7;
-- held old writes cannot be counted there, because the refusal rolls its own count back. They are in the API log as 503 on `match_events`, `matches` and `team_players`.
+| Cut from the first version of step 3 | Comes back when |
+|---|---|
+| Ending a match without signal, with the next match's id chosen by the phone | first of all, if coaches report pitches without any signal |
+| "Count it" for late entries | entering them again by hand turns out to be a burden |
+| `seq` as a check, `lost`, gaps | not planned |
+| A claim for the next match, given with the end of this one | not needed: the claim may wait in the queue |
+| `league_members` | step 4 |
+| 24 hours of grace for a right that ran out | a referee really loses a match that way |
+| Deleting the history after 180 days | the table is large enough to matter; at under 1 KB a command that takes years [reasoned] |
+| A history of claims | the command history has device and epoch; a separate one if disputes come up |
+| Counting direct writes into a table | the log is not enough |
+| `switch_off` as an ordinary tool in the middle of a match | not planned, emergency only |
 
-## 14. Other ways, and why not
+## 9. Other ways, and why not
 
 | | Why not |
 |---|---|
-| **Merging events from all devices** (CRDT): goals are a set, the score its size | Two people who enter the same goal make two. The clock, swaps, "end of match" and the next match depend on order and cannot be merged. It solves the easy half. |
-| **Last write wins, with a version number** | Fine between two phones with signal. A phone that was away is behind by definition: either all its work is rejected, or it overwrites, which is T1 to T6. |
-| **A version check on every command instead of a lease** | The same problem, and the coach is asked again and again. The lease asks once. |
-| **Realtime messages between the phones** | Nothing is stored, nothing is ordered, and it needs signal on both sides. Good for telling, not for deciding. |
-| **An Edge Function** instead of SQL | It could share the TypeScript rules. But the decision needs a row lock over several statements, so it would call a database function anyway, with one more network hop, one more thing to deploy and a service key that bypasses the rules. The comparison test (R1) gives most of the benefit. |
-| **One function per command type** | Order and the lock over a list recorded without signal would be back in the client. |
-| **Strict lease: expired means not allowed** | Stops the recording exactly where the signal is bad. |
-| **Counting late commands from before the takeover by themselves** | Double goals whenever the person who took over had already entered what was missing. |
+| **Merging events from all devices** (CRDT) | Two people who enter the same goal make two. The clock, swaps and the end of a match depend on order. It solves the easy half. |
+| **Last write wins, with a version number** | A phone that was away is behind by definition: all its work is rejected, or it overwrites. Step 2 uses the idea where it fits, for the clock and for the score at the end. |
+| **Realtime messages between the phones** | Nothing is stored or ordered, and both need signal. Good for telling, not for deciding. |
+| **An Edge Function** | The decision needs a row lock over several statements, so it would call a database function anyway, with one more hop and a key that bypasses the rules. |
+| **Commands at once, without steps 1 and 2** | The way there has two kinds of writers on one database for months. Steps 1 and 2 take away most of the harm first and make the guard's job smaller. |
+| **A lease that really expires** | It stops the recording exactly where the signal is bad. |
 
-## 15. What the prototype showed
+## 10. Realtime and load
 
-`docs/superpowers/prototypes/match-sync/`: SQL on top of all real migrations, on a local Supabase with Postgres 17, PostgREST 14.18, real logins and Realtime 2.140.3. `today.mjs` shows the failures of section 2, `check.mjs` the claims below. Requests that have to collide are held at a lock by another connection and then let go together. The
-"old app" is the repo's own `outbox.ts` and `pitchOps.ts`; everything was also run with the outbox of pull request #89. The last version of the code ran four times, twice with each outbox: 36 of 36 claims of `check.mjs` each time, and 11 of 11 failures of `today.mjs` once with each.
+- What is sent is in effect "this match is now at version 17": the `matches` row, which is published anyway. A page loads again when it sees a higher version than it has, when its channel is joined again, when it is online or visible again, and when the question every 60 seconds finds a difference.
+- Supabase checks every change against every listener's rules. Its documentation lists 200 connections and 100 messages a second for the Free plan, and 500 and 500 for Pro. A goal with assist is 3 messages for each visitor today and stays 3 with the changed page. Which plan the project has was not looked up. Past some hundred visitors a small public broadcast ("match, version") is the next step.
+- Claims and renewals are never published.
+
+## 11. Evidence
+
+`docs/superpowers/prototypes/match-sync/`: SQL on top of all real migrations, on a local Supabase (Postgres 17, PostgREST 14.18,
+Realtime 2.140.3) with real logins. Nothing in it is a migration. The "old app" is the repo's own `outbox.ts` and `pitchOps.ts`;
+everything about steps 1 to 2 was also run with the outbox of #89.
+
+**Steps 1, 1b and 2** (`check.mjs`)
 
 | | Claim | Result |
 |---|---|---|
-| S1 | With the database counting, two phones with today's app lose no goal, and half an action is enough | held |
-| S2 | Counting inside the `UPDATE` is enough | **did not hold**: 1-0 instead of 2-0. Held with the lock first |
-| S3 | 40 goals and 15 undos at once from ten connections: no error, right score | held |
-| S4 | A finished match keeps status and clock; correcting by hand and deleting still work | held |
-| S5 | Step 1 also fixes the winner after a late goal | **does not**: an old app's late goal cannot be told from a correction by hand |
-| C1 | Switched off, nothing changes | held |
-| C2 | Two leases at the same moment: one granted, one held | held |
-| C3 | One command ten times at once | held: one goal, ten equal decisions |
-| C4 | Answer lost, request abandoned by the phone, sent again | held |
-| C5 | Same id, other content | held: refused, nothing changed |
-| C6 | A phone without signal goes on after expiry | held |
-| C7 | After a takeover nothing old is applied; each event can be counted once, at its own time | the time **did not hold** at first (section 16), held after the change |
-| C8 | Takeover during a list: before or after it, never in the middle | held, both orders seen in 12 rounds |
-| C9 | Gaps hold, overtaking requests recover, `lost` closes a gap | held |
-| C10 | Undo with assist, after later events, twice at once, of something refused | held |
-| C11 | Swap chains; a swap from an old screen | held |
-| C12 | A goal against the end of the match, 10 rounds | held: never a winner against the score |
-| C13 | The end of a match and the next one's first goal, sent together later | held |
-| C14 | Clock recorded without signal; a phone an hour wrong | held |
-| C15 | Values that can never be saved do not block the queue | held after the change in section 16 |
-| C16, C17 | Handing over; periods, extra time, shoot-out leave today's columns | held |
-| M1 | Old app against a match with commands: nothing gets in, its phone keeps all | held, with both outboxes |
-| M2 | A guard that looks once, without a lock, is enough | **did not hold**. Held with the lock |
-| M3 | A match an old app records is not switched unasked; its ids are recognised | held |
-| M4 | Old swaps, goals and ends of match while the recorder swaps | teams right, but **5 deadlocks in 15 rounds** at first; none in 40 after the change |
-| M5, M6 | Back and forth in the middle of a match; taking turns match by match | held |
-| P1–P4 | Visitors, strangers, superadmin, owner by hand, referee, revoked, disabled | held |
-| R1 | SQL and TypeScript rules agree | held, 1800 cases |
-| L1 | Visitors hear every command through `matches` alone | held, after about half a second |
-| L2 | Speed | one command 6–12 ms, fifty 110–220 ms, on this computer |
-| Z1 | Both undo scripts leave the tables as they were | held |
+| S0 | Installing step 1 changes no row | held |
+| S1 | Two phones with today's app lose no goal, half an action is enough, nothing is reported refused | held |
+| S2 | Counting is safe without locking the match first | **no**: 1-0 instead of 2-0. Held with the lock |
+| S3 | New goals, undos, changed goals, goals moved between two matches, old scores, clocks and row locks, in random order on ten connections | **deadlocks at first** (section 12). Held after the change: 588 requests in 6 rounds, no error, both scores right |
+| S4 | A finished match keeps status and clock; correcting and deleting by hand work | held |
+| S5 | Old scores survive repairs and a prepared restore; migrations may touch finished matches | held |
+| S6 | Messages to a page: goal with assist, card, undo of the card | measured: 3, 1, 0 today; 5, 2, 1 after step 1; 3, 1, 1 with the changed page |
+| N0, N1 | A number used twice stops the index; two "Start next match" make one | held |
+| I1 | Two swaps at once: one fits, teams stay even; sent twice counts once | held |
+| I2 | Undo with assist, twice at once, chains, and against an old tab's undo of the same goal | **deadlock at first** (section 12), held after the change |
+| I3 | A late clock is refused; a phone alone without signal is not; two taps at once | held |
+| I4 | End of a match: only on the score seen; the second phone gets the stored result | held |
+| I5 | Goals against the end of the match, old app and new, 20 rounds | held: never a winner against the score |
+| I6 | Late goals and cards are refused, also from an old app; corrections and lost answers are not | held |
+| I7 | Other coaches, visitors and a disabled coach change nothing | held |
+| I8 | What old tabs can still spoil | seen, as section 5 says |
+| I9 | The version header reaches the database | held, locally |
+| Z1 | The three rollbacks leave the whole schema dump, and every row of eight tables, as they were | held |
 
-The repo's database rules tests (`supabase/tests/tenancy.test.sql`) pass on the local database as it is, with step 1, and with steps 1 and 2.
+All 19 claims held in six runs of the final SQL, three with each outbox, one of them with Windows line endings. `today.mjs` shows
+all 11 failures with both outboxes. With step 1 installed, the old app still shows T3, T5, T6, T8, T9 and T10; with steps 1, 1b and
+2 it still shows T5, T6, T8 and T9. Both outboxes give the same answer.
 
-To see whether the claims would notice a mistake, single safeguards were taken out of the SQL, one at a time, and the checks run again:
+To see whether the claims would notice a mistake, the SQL was changed for the worse in 14 ways, one at a time:
 
 | Taken out or changed | Claims that failed |
 |---|---|
-| the lock on the match in the apply function | C3, C9, C10, C12 |
-| the epoch check | C7, C16, M5 |
-| the `seq` gap check | C9 |
-| the score the coach saw, at the end of a match | C12 |
-| comparing the content of a known id | C5 |
-| the check for a later swap in an undo | C11 |
-| the permission check | P1, P3, P4 |
-| a new epoch after switching off and on | M5 |
-| the guard looks once, without a lock | M2 |
-| the guard always locks, without a first look | M2, M4 |
+| the lock before counting; the lock only while counting | S2 and S3, each |
+| counting on any change of an event; counting for a card; a moved goal counted for one match only | S5; S5; S3 |
+| finished matches frozen for every role | S5 |
+| a swap without looking at the teams | I1 |
+| an undo without looking at later swaps; an undo that locks the match first | I2, each |
+| a clock without what the phone saw | I3 |
+| an end without the score the coach saw; an end that may contradict the score | I4 and I5; I5 |
+| late goals let in; a goal sent again taken for a late one | I6, each |
 
-**Not tested:** real phones, Safari and the background behaviour of installed apps; the hosted gateway and the hosted Realtime (their versions, and how they pass on a 503, may differ); many visitors at once; any screen; `correct_match`; `suspension_end` and `shootout_start`; the history of leases; the 24 hours after a right ran out; the list of old entries; the clean-up after 180 days; counting direct writes; two tabs of one browser sharing one `seq` (needs the lock that pull request #89 has); a session closed while a match in it is still open.
+**The repo's database rules tests** (`supabase/tests/tenancy.test.sql`) pass on the database as it is, with step 1, and with steps 1
+and 1b. With step 2 they stop, because two of them end a 0-0 match with a winner. With a goal added before each of the two, they
+pass. The real migration of step 2 has to bring that change of the tests.
 
-## 16. What the prototype changed in this design
+**The earlier command design** (`earlier-commands.sql`, `earlier-commands.check.mjs`) is kept as evidence and is *not* to be built
+from. The flaws the review found are listed at its top. What it showed and this version relies on: commands under one lock, sending
+twice, lost answers, epochs against a takeover, undo chains, the rights of a referee, the guard, and 1800 cases of SQL against TypeScript.
+On top of the corrected step 1 its 31 claims still hold (three runs).
 
-1. **Count after the lock, in a statement of its own** (S2).
-2. **The guard decides under the match's lock** (M2). A plain look at `recorded_by` lets a write through that arrives during the switch.
-3. **The guard looks first, and only locks a match that still seems free** (M4). An old app's swap or undo already holds its own row when the guard runs. If the guard then waits for the match while the recorder holds the match and wants that row, the database has to break a deadlock; that took a second each time and the recorder's command was the victim in two of five cases. A refusal after a plain look needs no lock. An extra rule for this case (never wait, refuse at once) was tried too and taken out again, because leaving it out changed nothing.
-4. **Late commands keep their own time.** The rule "never earlier than the last accepted command" moved a goal from 0:50 to the moment after the new recorder's last goal, and so to the wrong place on the timeline (C7).
-5. **Epoch 0 is not "taken over"** (C2). A device that never had a lease must not show up in somebody's list of uncounted entries.
-6. **Bad values anywhere in a command are that command's refusal.** At first a malformed `occurredAt` was an error of the whole list, and would have come back for ever (C15).
-7. **Switching a league off leaves finished matches guarded** (M6). Otherwise old phones' held goals would have rushed into matches long over.
-8. **`state_version` moved from the commands to step 1**, because T11 showed that visitors already miss changes today.
+**Not tested:** anything of step 3 in its present form, above all a claim that waits in the queue; real phones, Safari and the
+background behaviour of installed apps; the hosted gateway (whether it passes 503 and the header on) and the hosted Realtime; many
+visitors; any screen; `correct_match`.
 
-## 17. Decisions for the owner
+## 12. Independent review
+
+**Who and how:** another model (Claude Fable 5.2) that had written none of this read the pull request. It only read: it ran nothing
+and changed nothing. Its verdict: approve with changes; step 1 can be shipped alone once S1 is done; everything after it needs M1 to M5
+and a smaller scope. Each point was then checked against the code here.
+
+| | Finding | Verdict | Why, and what changed |
+|---|---|---|---|
+| M1 | Opening a pending match takes it | **accepted** | `acquire_match_lease` did that. Opening claims nothing (6.3) |
+| M2 | "Count it" credits the team the player is in now | **accepted** | The server looked the team up. `teamId` as seen; the button is cut (6.1, 6.4) |
+| M3 | HTTP errors turn into refused goals | **accepted** | Only the function's own decision removes a command (6.2). Step 2: an unknown function is kept, not listed (5) |
+| M4 | Commands for an unknown match are refused and lost; deferred ones have no way out | **accepted**, without the tombstone | One answer, `unknown_match`, deferred, with Copy and Discard. Without an end offline, the server knows every match that an app records |
+| M5 | `seq` refuses real goals of two tabs | **accepted** | Confirmed in the SQL. `seq` decides nothing (6.1) |
+| S1 | Step 1 counts on any change and freezes for every role | **accepted** | Only goals that come, go or change sides, and only for apps [proven S5] |
+| S2 | No earliest time for the first command | **accepted** | Never before the claim (6.5) |
+| S3 | A renewal can grant | **accepted** | Claim and renewal are separate, and there is no release (6.3) |
+| S4 | Finished matches can't be corrected after going back | **accepted** | `switch_off` opens them again. Possible because step 2 refuses late goals (6.7) |
+| S5 | A switch inside an old four-request swap | **accepted, not closed** | Step 2 makes it rare, the claim warns (6.7) |
+| S6 | M6 proves less than "take turns" | **accepted** | Said so in 6.7 and in the test file |
+| S7 | 503 wedges and says "No signal" | **accepted** | A version header, and 503 only for apps that send none. `x-client-info` instead of a new header, because the client sends it already [proven I9] |
+| S8 | Step 1 raises the traffic first | **accepted** | Measured: 3 becomes 5, and 3 again with the changed page [proven S6] |
+| S9 | A session can be closed under an open match | **accepted** | 6.8 |
+| Minor | `match_gone` tells which ids exist; a missing `v` waits for ever; a collision in `finish` is final; later definer functions pass the guard; `SuspensionCountdown` ignores errors; `off` comes too late; the rollback drops the history; a log can be short | **accepted** | 5, 6.2, 6.7 and 7. The first one is small, because visitors can read matches anyway |
+| Tests | C14, M6, S3 and Z1 prove less than they say; the cases of M1 to M5 are not tested | **accepted** | S3 and Z1 are rebuilt. The limits of C14 and M6 are written at the top of the old file. The cases of M1 to M5 belong to code that will not be built |
+| Scope | Cut the list in section 8 | **accepted, with one condition** | The next match's lease can only go because a claim may wait in the queue. Without that, a coach without signal could not start the next match (6.3, point 3) |
+| Interim | A smaller step before commands | **accepted** | It is step 2 now |
+| | … with clock changes only from a claimed device | **rejected** | Comparing with the clock the phone saw needs no claim and no table, and refuses the same late pause [proven I3] |
+| | … an expected score at the end solves most of T3 | **partly** | It helps new apps only, and late goals would still change a finished match. Two rules in the database close it for every version [proven I5, I6] |
+
+**Found while checking.** Mistakes of this work that the review did not name:
+
+1. The trigger counted only one of the two matches when an event was moved from one to the other.
+2. Locking the match only at the moment of counting can deadlock with a transaction that locks it as `finish_match` does: the event's foreign key has a weak lock by then. The mixed test hit it. The old one, goals first and undos after, never could.
+3. `undo_match_event` locked the match before the event, and an old tab's undo does it the other way round. They blocked each other whenever they met.
+4. "An old app's late goal can't be told from a correction by hand" was wrong: the clock tells them apart.
+5. "The same eleven failures with #89" had been measured with a stand-in that took every change of 0 rows for already done. With an honest one, #89 does catch the order of swaps tested then. T6 now tests the other order, and all eleven are seen with both.
+
+## 13. Decisions for the owner
 
 | | Question | Recommendation |
 |---|---|---|
-| 1 | Should only one phone record a match at a time, while the others watch? | **Yes.** It is the one rule that makes everything else safe, and it is how matches are recorded in practice. |
-| 2 | Someone takes over, and later the first phone comes back with goals it recorded without signal. Count them automatically? | **No: show them, and let the coach tap "Count it".** Automatic counting would double every goal the second person had already entered. |
-| 3 | May anyone who can record the match take it over without the first person agreeing? | **Yes, after a clear question.** The first phone may be flat or lost. The history shows who took over and when. |
-| 4 | Should ending a match work without signal? | **Later.** First as today, with signal. The server is ready for it, so it can be allowed once the rest has proven itself. |
-| 5 | Should the server also refuse cards and swaps in leagues where they are switched off? | **Yes.** Today they are only hidden. |
-| 6 | A referee's right: for how long, and for what? | **For one session, ending by itself the next day**, or for a single match. For the whole league only as an assistant coach. |
-| 7 | How long to keep the history of who recorded what? | **180 days.** Long enough for any dispute; the match itself stays for ever. |
-| 8 | Do the first step (the database counts the score) soon, without waiting for the rest? | **Yes.** It is small, ends five of the eleven proven failures, and needs no new app. |
-| 9 | During the change, an old open tab on a match recorded the new way will say "No signal" until it is loaded again. Acceptable? | **Yes, with a word to the coaches of the first leagues.** The alternative is an error that makes the old version throw the goal away. |
-| 10 | Awarded results (a team did not show up)? | **Not now.** They can be added later without changing this design. |
+| 1 | Do step 1 soon, on its own? | **Yes.** It is small, needs no new app, and five of the eleven failures are gone. |
+| 2 | Then 1b and step 2, and look for a month before the big step? | **Yes.** It is the most safety for the least new machinery. |
+| 3 | After step 2, a goal that arrives when the match is over is not counted but listed on that phone. All right? | **Yes.** Today it changes the score and leaves the wrong winner. |
+| 4 | Must #89 be live before step 2? | **Yes.** Without it such a goal would only be a number on the screen. |
+| 5 | Step 3: only one phone records a match at a time, and the others watch? | **Yes.** It is the only thing that stops two people entering the same goal. |
+| 6 | Step 3: may anybody who can record take over, without the first person agreeing? | **Yes, after a clear question.** The first phone may be lost or empty. |
+| 7 | Step 3: what the first phone recorded without signal before a takeover is shown and entered again by hand, not counted by itself? | **Yes.** Counting by itself doubles every goal the second person has entered already. |
+| 8 | Ending a match still needs a few seconds of signal, on the web and in the mobile app. Good enough to start? | **Yes, but ask the coaches** how often a pitch has none at all. If often, this comes first after the first version. |
+| 9 | When a league uses the mobile app, does the web match screen still work for the same match? | **Yes, as a watcher,** with "Take over". |
+| 10 | Should the server also refuse cards and swaps where they are switched off? | **Yes,** with step 3. |
+| 11 | Referees: for what, and how long? | **For one booking, ending by itself the next day.** Not before step 4. |
 
 Open questions for the builders:
 
-- Which Supabase plan the project has, and how many visitors a busy match has.
-- Whether any live match has a score that differs from its events, or a number used twice (step 0).
-- Whether a session may be closed while a match in it is still being recorded. Today it may, and this design leaves it.
-- Whether the hosted gateway passes 503 on unchanged. If it did not, M1 would fail in production, so this is the first thing to try in the test league.
+- The live data: scores that aren't their events, and numbers used twice (step 0).
+- The Supabase plan, how long its API log is kept, and how many visitors a busy match has.
+- Whether the hosted gateway passes 503 and `x-client-info` on unchanged. Only step 3 depends on it.

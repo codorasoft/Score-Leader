@@ -2,6 +2,7 @@
 // Each claim describes a failure: "held" means the failure was seen. Run on a fresh stack
 // (stack.mjs up), before any of the .sql files here is installed:
 //   node docs/superpowers/prototypes/match-sync/today.mjs
+// With ANYWAY=1 it also runs with them installed, to see which failures an old app still has then.
 import assert from 'node:assert/strict'
 import { claim, closeAll, eventsOf, finish, matchRow, newLeague, ok, score, sleep, sql, teamOf, visitor, webApp } from './lib.mjs'
 
@@ -90,11 +91,13 @@ await claim('T5 a late "pause" from another phone turns the match clock back', a
 await claim('T6 two swaps of the same player leave the teams uneven', async () => {
   const { l, a, b, green, blue, yellow, p } = await twoPhones()
   await a.swap(p[0], green, p[2], blue)
-  await b.swap(p[0], green, p[4], yellow)
+  // The player who moved already comes second: the first one of this swap has moved by then (#89 notices
+  // a swap whose first player is gone, and sends nothing more of it)
+  await b.swap(p[4], yellow, p[2], blue)
   const size = async (team) => (await ok(a.db.from('team_players').select('player_id').eq('team_id', team))).length
   const sizes = [await size(green), await size(blue), await size(yellow)]
   assert.notDeepEqual(sizes, [2, 2, 2])
-  return `players per team: ${sizes.join(', ')} instead of 2, 2, 2; ${(await eventsOf(l.match)).length / 2} swaps on the timeline; the first player is in ${(await teamOf(p[0]))[0] === blue ? 'blue' : 'another team'}`
+  return `players per team: ${sizes.join(', ')} instead of 2, 2, 2; ${(await eventsOf(l.match)).length / 2} swaps on the timeline; the player in both is in ${(await teamOf(p[2]))[0] === green ? 'green' : 'another team'}`
 })
 
 await claim('T7 an action cut in half stays half done until that phone is back', async () => {
@@ -119,8 +122,10 @@ await claim('T8 ending the match on one phone does not know about goals waiting 
 
 await claim('T9 both phones end the match: the second result is dropped and the phone is not told', async () => {
   const { l, a, b, green, blue } = await twoPhones()
-  const first = await a.finish(green)
-  const second = await b.finish(blue)
+  // Level, and the two coaches counted the shoot-out differently
+  const kicks = (one, two) => ({ p_is_draw: true, p_draw_resolved_by: 'penalties', p_penalties_team1: one, p_penalties_team2: two })
+  const first = await a.finish(green, kicks(3, 2))
+  const second = await b.finish(blue, kicks(2, 3))
   assert.equal(second.error, null)
   assert.equal(first.data, second.data)
   assert.equal((await matchRow(l.match)).winner_team_id, green)

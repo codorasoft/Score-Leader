@@ -1,7 +1,25 @@
 -- PROTOTYPE, NOT DEPLOYED. Not a migration: nothing here is picked up by `supabase db push`.
--- Steps 2 and 3 of docs/superpowers/specs/2026-12-04-match-sync-design.md: the switch per league, the
--- lease, the command history, the apply function, and the guard that keeps older app versions out of a
--- match recorded with commands. Needs 1-score-from-events.sql. Undone by 2-rollback.sql.
+-- EVIDENCE FOR AN EARLIER VERSION OF THE DESIGN, kept as it was tested. DO NOT BUILD FROM THIS FILE.
+-- The design that counts is docs/superpowers/specs/2026-12-04-match-sync-design.md, section 8.
+--
+-- Known flaws, found by the independent review and not repaired here:
+--   M1  Opening a match that hasn't started takes it without a tap (acquire_match_lease). A coach who only
+--       looks sends another coach's older app away.
+--   M2  Goals, cards and interceptions don't say which team the player was in. "Count it" (adopts) credits
+--       the team he is in now, and takes type and player from the new command instead of the refused one.
+--   M3  (in the rules for the app) An HTTP error was allowed to set a command aside. Only an answer written
+--       by the function may do that.
+--   M4  Commands for a match the server never saw are refused for good (match_gone) and not even kept;
+--       not_enabled and not_allowed hold the queue without a way out.
+--   M5  seq refuses: two tabs of one browser that take the same number lose a real goal (seq_reused).
+--   S2  The first command of a match has no earliest time, and a counted one none at all: a phone an hour
+--       slow starts the clock an hour ago.
+--   S3  A released lease is given to any phone whose renewal comes by, without a person.
+--   Also: a missing or too old v is held for ever; a taken nextMatchId makes the end of a match "invalid" for
+--   good; match_gone and not_allowed tell a league owner whether a match id exists; "match_finished" is
+--   answered before "off"; a switch between the four requests of an old app's swap leaves uneven teams.
+--
+-- Needs 1-score-from-events.sql. Undone by earlier-commands-rollback.sql.
 
 -- Not in the API's schemas: what only the functions below may call
 CREATE SCHEMA match_sync;
@@ -222,7 +240,7 @@ RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$
   UPDATE public.match_leases SET released = true WHERE match_id = p_match_id AND device_id = p_device_id AND user_id = auth.uid()
 $$;
 
--- ===== The rules of the game in SQL (src/utils/matchRotation.ts; check.mjs compares the two)
+-- ===== The rules of the game in SQL (src/utils/matchRotation.ts; earlier-commands.check.mjs compares the two)
 
 CREATE FUNCTION match_sync.decide_match(m public.matches, s public.sessions, p_penalties1 int, p_penalties2 int,
   OUT is_draw boolean, OUT winner uuid, OUT resolved_by text, OUT needs_penalties boolean)
