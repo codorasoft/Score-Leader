@@ -113,7 +113,7 @@ A lost callback cannot be found from the library's own timestamps: `when` is the
 | How it shows | As `interruption` / `duck` events when audio focus is lost, and as zeros in the audio. The call always gets the microphone ([rules](https://developer.android.com/media/platform/sharing-audio-input)) | As an `interruption` event, then no callbacks until the session is back |
 | Who resumes | Nothing was stopped, so there is nothing to resume | The library restarts recording when the interruption ends, and tries again when the app comes to the front (RNAA `SystemNotificationManager.mm`) |
 | Cost | Focus is what makes other apps' music quieter. The library offers no other way to hear about interruptions | None |
-| Weak point | When another app starts music, focus is gone for good: the banner can go on mentioning an interruption while audio still arrives, and a later call sends no event. Trust the audio numbers, not this flag | "Ended" does not always come |
+| Weak point | When another app starts music, focus is gone for good: the interruption never "ends" while audio still arrives, and a later call sends no event. **Phone:** exactly that, behind a video. The banner therefore leaves the interruption out while audio arrives. Trust the audio numbers, not this flag | "Ended" does not always come |
 
 Not exposed to JS by the library, and not found in its source:
 

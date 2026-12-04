@@ -62,12 +62,15 @@ The development build was compiled (`app:assembleDebug`) and started on the emul
 
 ### iPhone
 
-**Never compiled.** Expo does not generate the iOS project on Windows, so all that could be checked is the configuration:
+**It compiles, and that is all that is known.** On 2026-12-04 the release configuration was built for the simulator, without signing, on GitHub's `macos-26` runner: Xcode 26.6,
+iOS 26.5 SDK, CocoaPods 1.17.0, Expo's generated project without a change of ours. The [workflow](#what-github-builds) repeats it. Nothing was installed or started, on an iPhone or in a simulator, so this
+says nothing about the microphone, the lock screen or interruptions.
 
-- `Info.plist` gets the background mode `audio` and the microphone text. There are no entitlements.
+- `Info.plist` of the built app has the background mode `audio` and no other, and the microphone text. There are no entitlements.
 - Minimum iOS is 16.4, from Expo's template. The audio library asks for 14.0.
 - The template has the scene life cycle that apps built with Xcode 27 need.
 - The audio library comes without a privacy manifest. That matters for a store, not for a test on your own phone.
+- Not compiled: the development build, and the build for a real iPhone, which needs signing.
 
 There are three ways to go on. Prices and limits were read on the official pages on 2026-12-04.
 
@@ -75,7 +78,7 @@ There are three ways to go on. Prices and limits were read on the official pages
 | --- | --- | --- | --- |
 | **A Mac and a free Apple account** | macOS with Xcode 26.4 or later ([Expo's table](https://docs.expo.dev/versions/latest/)), CocoaPods, an iPhone with iOS 16.4 or later | A release build on your own iPhone, enough for every test below. The background mode is [open to free accounts](https://developer.apple.com/help/account/reference/supported-capabilities-ios/) | The app stops opening after 7 days and has to be installed again; 3 devices, 3 apps on a device, 10 app IDs ([Apple](https://developer.apple.com/support/compare-memberships/)) |
 | **EAS, without a Mac** | An Expo account and the paid Apple Developer Program, [99 USD a year](https://developer.apple.com/programs/whats-included/). The iPhone's identifier has to be registered | The same on a registered iPhone | Free plan: 15 iOS builds a month, low priority, 45 minutes each ([Expo](https://expo.dev/pricing)). The source is uploaded to Expo |
-| **Only compile, on GitHub's macOS runner** | Nothing: standard runners are [free for public repositories](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). It needs a workflow file, which this folder does not add | The answer to "does it compile?" for a simulator, without signing | No iPhone and no microphone, so no result about a locked screen |
+| **Only compile, on GitHub's macOS runner** | Nothing: standard runners are [free for public repositories](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). **Done**, see [below](#what-github-builds) | The answer to "does it compile?" for a simulator, without signing | No iPhone and no microphone, so no result about a locked screen |
 
 With a Mac:
 
@@ -89,15 +92,21 @@ npx expo run:ios --device --configuration Release
 
 On the iPhone, turn on Developer Mode (Settings, Privacy & Security) and restart it. With a free account, also trust the developer under Settings, General, VPN & Device Management.
 
-The steps for the compile check on the `macos-26` runner, which has Xcode 26.6 and 26.4.1 and CocoaPods 1.17
-([list](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md)). **Not run:**
+### What GitHub builds
 
-```sh
-npm ci
-npx expo prebuild --platform ios
-xcodebuild -workspace ios/VoicePOC.xcworkspace -scheme VoicePOC -configuration Release \
-  -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
-```
+`.github/workflows/mobile.yml` runs for changes in `apps/mobile` and apart from the website's checks.
+
+| Job | What it does | First run, 2026-12-04 |
+| --- | --- | --- |
+| Check and bundle | `npm run check`, the JavaScript bundles for both systems, and `expo-doctor` as a warning only: it asks servers what is current, so it can turn red without a change here | 46 s |
+| Android release build | Generates and builds the project for `arm64-v8a`, then reads the finished APK with `scripts/check-apk.sh`: the exact list of permissions, no `INTERNET`, not debuggable, the microphone service, the native code | 9 min 35 s |
+| iOS compiles | Generates the project, installs the pods, compiles for the simulator and reads the app's `Info.plist` | 9 min 34 s |
+
+The two native builds take about ten minutes each, and at most five macOS jobs of one account run at the same time. So on a pull request they run only if something other than our TypeScript,
+tests and documents changed, which are files that cannot break them. On `main` they always run.
+
+The APK is kept for a week with the run ("Artifacts"; a GitHub account is needed to download it). It is signed with the **public debug key** of Expo's template: for a test phone only.
+It has the same key as the builds above, so it installs over them.
 
 ## The script for Android
 

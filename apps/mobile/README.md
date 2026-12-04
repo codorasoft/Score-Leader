@@ -6,7 +6,8 @@ receiving microphone audio for a whole match?
 **First answer, from one phone:** on a Samsung Galaxy A23 (Android 14) the release build received all the audio behind the locked
 screen, in one run of 2 hours. That was on 2026-12-04, with nothing going on: no call, no Bluetooth, no battery saver. **The
 question is still open.** The [test plan](docs/device-test-plan.md#results) asks for more runs, more phones and an iPhone, and most of its tests are
-not run. The release build was also used on an Android 16 emulator. The iPhone app has never been compiled.
+not run. The release build was also used on an Android 16 emulator. The iPhone app
+compiles for the simulator, and nobody has ever started it.
 
 - [docs/findings.md](docs/findings.md): the two audio libraries compared, what is known and unknown, and whether
   Kotlin or Swift is needed.
@@ -56,6 +57,9 @@ npm run test:locked -- --minutes 15   # the locked-screen test, with an Android 
 The tests run on Node's own test runner (Node 22.18 or later), with no test framework to install. They are named `*.check.ts`
 and not `*.test.ts` because the web app's vitest searches the whole repository for `*.test.ts`.
 
+GitHub runs the same checks and builds both apps for changes in this folder (`.github/workflows/mobile.yml`,
+[what it does](docs/device-test-plan.md#what-github-builds)). It has nothing to do with the website's CI.
+
 Relative imports have their `.ts` ending so that Node can run the same files as Metro.
 
 | Path | What |
@@ -68,6 +72,7 @@ Relative imports have their `.ts` ending so that Node can run the same files as 
 | `src/phone.ts` | Reads the battery; reads and writes the saved report. The only file that touches the disk. |
 | `plugins/releaseWithoutInternet.js` | Takes `INTERNET` out of the Android release build when `android/` is generated. |
 | `scripts/locked-screen-test.ts` | The locked-screen test over adb, for a phone or an emulator. |
+| `scripts/check-apk.sh` | What a release APK has to look like, read from the finished file. GitHub runs it after its build. |
 | `src/voiceTest.ts`, `src/VoiceSessionScreen.tsx` | Puts it together and shows it. |
 
 ## Decisions somebody has to make

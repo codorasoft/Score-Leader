@@ -53,8 +53,8 @@ jobs:
           cache: npm
           cache-dependency-path: apps/mobile/package-lock.json
 
-      # The native builds take long and the app's own code is all TypeScript, so a pull request that only touches that code,
-      # its tests or the documents cannot break them. Anything else, files nobody has thought of included, counts as native.
+      # The native builds take about ten minutes each. The app's own code is all TypeScript, so a pull request that only touches
+      # that code, its tests or the documents cannot break them. Anything else, files nobody has thought of included, counts.
       - name: Does the pull request change the native projects?
         id: changes
         run: |
@@ -118,7 +118,7 @@ jobs:
       - name: Check the APK
         run: bash scripts/check-apk.sh android/app/build/outputs/apk/release/app-release.apk
 
-      # To install it on a test phone without 8 GB of build tools. It is signed with the public debug key of Expo's template,
+      # To install it on a test phone without the gigabytes of build tools. It is signed with the public debug key of Expo's template,
       # so anybody can make an update for it: fine for a test phone, never for a store or for other people.
       - name: Keep the APK for a week (debug key, only for testing)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
