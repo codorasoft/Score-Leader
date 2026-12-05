@@ -9,7 +9,7 @@ Written on 2026-12-05. "The POC" is `apps/mobile` (pull request #91, final commi
 | --- | --- |
 | Which app survives | **This one.** It has the match, the storage, the languages and the screens. The POC has one question and one screen |
 | What the POC becomes | Its capture code is here, with its tests. Its phone results are in [docs/poc](poc/device-test-plan.md), word for word. Nothing new is built there |
-| When it is removed | **When C1, C2 and C8 of [the experiments](voice-experiments.md#the-experiments) have passed on the Galaxy A23 with a build of this app.** And at the latest two weeks after this pull request is merged, whatever the tests say: the POC's last commit stays readable in its pull request |
+| When it is removed | **When C1, C2 and C8 of [the experiments](voice-experiments.md#the-experiments) have passed on the Galaxy A23 with a build of this app.** They did on 2026-12-05, with the APK of `24c6251` ([results](voice-experiments.md#results-of-part-1)): the event has come, and closing #91 is the owner's decision. And at the latest two weeks after this pull request is merged, whatever the tests say: the POC's last commit stays readable in its pull request |
 | How it is removed | Recommended: **#91 is never merged.** It is closed at that event. If it has been merged by then, one pull request deletes `apps/mobile/**` and `.github/workflows/mobile.yml` and nothing else |
 | Final folder and name | `apps/mobile`, shown as "Score Leader". The rename is one pull request of its own, together with the real identifiers, before the first build that goes to anybody's own phone ([step 8](#the-order)) |
 | Voice, first version | Hold to talk, always confirm. Continuous listening stays an experiment |
@@ -71,7 +71,7 @@ Each step is one pull request that can be merged and left alone. Nobody has to w
 | --- | --- | --- | --- |
 | 1 | #93, this app's first slice | | Rules, command log, Arabic on an emulator |
 | 2 | **This one:** capture inside the app, the two native builds, this plan. After #93 is merged its base becomes `main` | 1 | It compiles for both systems, the APK has exactly the expected permissions, and recording a match while listening works on an emulator |
-| 3 | Run C1, C2 and C8 on the Galaxy A23; a pull request with the results only | 2, the owner's phone | The POC's result holds for this app |
+| 3 | Run C1, C2 and C8 on the Galaxy A23; a pull request with the results only. **Done on 2026-12-05: all three passed** ([results](voice-experiments.md#results-of-part-1)) | 2, the owner's phone | The POC's result holds for this app, in these three short runs |
 | 4 | **The POC goes** (see above) | 3, or two weeks after 2 | One app |
 | 5 | Headset and music, C4 and C5. If music suffers, the app chooses the phone's microphone | 2, a headset | The behaviour with earphones in |
 | 6 | The match screen is completed: own goal, cards, swap, end of period (architecture.md). Then C3, a real evening beside the web app | 1 | It can replace the web match screen for one person |

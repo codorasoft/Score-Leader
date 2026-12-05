@@ -4,7 +4,7 @@ Two questions that must not be mixed up:
 
 | | Question | Where it stands on 2026-12-05 |
 | --- | --- | --- |
-| **Part 1, capture** | Does the sound reach the app, for a whole match, whatever the phone does? | Yes on one Android phone with the POC build, for what was tried. Not repeated with this app. Nothing on an iPhone |
+| **Part 1, capture** | Does the sound reach the app, for a whole match, whatever the phone does? | Yes on one Android phone, for what was tried: with the POC build, and with this app's build in C1, C2 and C8 ([results](#results-of-part-1)). Nothing on an iPhone, and no real evening (C3) |
 | **Part 2, recognition** | Is what the referee said understood? | **Not one sentence has been tried.** The app has no recogniser |
 
 **The POC's results say nothing about recognition.** 100% of the audio means that the numbers arrived. Whether a person, or a program, could make out a name in them
@@ -60,14 +60,14 @@ Between pass and fail: run it again and look at the minutes. One failure counts 
 
 Play a radio or a podcast about two metres away in all of them: a muted microphone looks like a quiet room.
 
-**C1. Screen off, 15 minutes.** Status: **not run** (passed on the POC build)
+**C1. Screen off, 15 minutes.** Status: **passed** on the Galaxy A23 on 2026-12-05, locked for 45 minutes instead of 15 ([results](#results-of-part-1))
 
 - *Hypothesis:* the capture code behaves in this app as it did in the POC.
 - *Setup:* charger out, battery saver off, Samsung's battery setting for the app left as it is.
 - *Steps:* 1. Start listening. 2. Record one goal. 3. Press the side button and put the phone down for 15 minutes. 4. Unlock, look at the bar, wait ten seconds. 5. Stop and share.
 - *Pass:* the limits above.
 
-**C2. Battery saver, 20 minutes.** Status: **not run** (passed on the POC build)
+**C2. Battery saver, 20 minutes.** Status: **passed** on the Galaxy A23 on 2026-12-05, locked for 28 minutes instead of 20 ([results](#results-of-part-1))
 
 - *Hypothesis:* battery saver does not stop a microphone service that was started on the screen.
 - *Setup:* as C1, with battery saver on.
@@ -111,7 +111,7 @@ Play a radio or a podcast about two metres away in all of them: a muted micropho
 - *Steps:* 1. Start listening and lock the phone. 2. Call it, answer, and talk for a minute. 3. During the call open the app and read the bar. 4. Hang up and lock it again for five minutes. 5. Unlock, stop and share.
 - *Pass:* during the call the bar is **not** red with "Sound is arriving"; audio is back within 10 s after hanging up; the match clock is right.
 
-**C8. The app is killed, and the phone restarts.** Status: **not run on a phone**
+**C8. The app is killed, and the phone restarts.** Status: **passed** on the Galaxy A23 on 2026-12-05 ([results](#results-of-part-1))
 
 - *Hypothesis:* the match is complete, listening stays off until somebody starts it, and the numbers up to 30 seconds before the end are still there.
 - *Setup:* a running match with a goal.
@@ -133,9 +133,60 @@ Order: C1, C2, C8 (one evening at home), then C4 and C5, then C3. C6 and C7 when
 
 | Date | Experiment | Phone and system | Build (commit) | Audio | Longest quiet | Match right | Pass / fail | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| | | | | | | | | None yet |
+| 2026-12-05 | C1 | Samsung Galaxy A23 (SM-A235F), Android 14, One UI 6.1 | APK of `24c6251` from GitHub, see [below](#the-runs-of-5-december) | 100.0% of 2837.1 s; in the background 100% of 2713.2 s | 0.1 s | Yes: one goal, the clock right to the second | **Pass** | Locked 45 min 13 s, not 15: the owner came back later. No zeros, no gap over 0.5 s |
+| 2026-12-05 | C2 | The same | The same | 100.0% of 1718.5 s, all but 37 s of it locked | 0.1 s | Not part of it | **Pass** | Battery saver on in all 7 readings, locked 28 min 2 s, deep Doze. The timer: "Interruption began", 17 s later "Interruption ended", no callback missing |
+| 2026-12-05 | C8 | The same | The same | 99.2% of 48.1 s before the kill; 99.0% of 37.4 s before the restart | 0.1 s | Yes: both goals once, the clock right after the kill and after the restart | **Pass** | Microphone off after both, until tapped. The swipe let the app stop cleanly; the restart left a session cut short, whose saved numbers ended as the phone shut down |
 
 The emulator run that came with this document is in the [README](../README.md#what-was-seen). It does not belong in this table.
+
+#### The runs of 5 December
+
+**Build.** The release APK that GitHub built for `main` at `24c6251` (workflow "Referee app", run 47487117263, artifact `referee-android-debug-key-7`). `apps/referee` is the same on `main` at `6a779ee`.
+sha256 `be05b3f23b94b184b2f08311cd9295e6896e8027d85f51b15b62259ce009ebe8`, 26,151,478 bytes, versionName 0.0.1. `scripts/check-apk.sh` passed all its checks on that file, and the copy installed on the phone had the same sha256.
+It was a first installation of this app on the phone. The POC's app stayed installed and was not touched.
+
+**How.** One evening at home, all three in a row with the same installed build and the same match (Friday Friends, match 1), in Arabic until the measurements were opened.
+The phone lay on a table about 2 m from a PC that read an English text aloud through its speakers. Unplugged, ringer muted, Samsung's battery setting for the app as it comes ("battery optimised").
+The owner did every tap: permissions, Start, Stop, goals, swipe, restart. adb over Wi-Fi only read: the app's own lines in the system log, and Android's state of this app, the microphone and power.
+The reports below were read from the system log (C1, C2) and from the measurements page (C8). "Share as text" was not used. Times are the phone's clock.
+
+**What adb changes.** Wireless debugging was on all evening. While the phone was locked it was asked at the start, after about 10 minutes and at the end, as planned. But in C1 the end came later than planned,
+and a script asked every 2 to 3 seconds from minute 14 of the lock until the unlock, about 31 minutes; in C2 the same for the last 8 minutes. That can keep a phone more awake than a pocket would.
+C2 reached deep Doze all the same. In C1 Android was in light Doze, not deep Doze, when it was looked at after 14 minutes, before the frequent asking began.
+
+**C1.** Start listening at 18:15:06, a goal, the side button at 18:16:27, unlocked at 19:01:40, Stop at 19:02:23.
+
+- 28367 callbacks, 600 in every full minute; the two clocks the same, so the processor never slept with the microphone on. JS timers did not run in the background, as expected on Android.
+- Real sound arrived: the loudest moment of a minute was mostly between -13 and -27 dBFS while the PC was talking.
+- Built-in microphone the whole time, no interruption, no change of route.
+- The goal is in the timeline once, at 01:26. Somebody tapped it in the 81 seconds before locking; when exactly was not written down, so "the right time" means that it fits those seconds.
+  The clock showed 10:00 +39:00 at 19:03:49, which is to the second what 00:34 at 18:15:22 gives.
+- After Stop: in the same second the app released the microphone and the system log has the microphone service ended and its notification taken off. Less than a minute later Android counted no use of the microphone by the app.
+- Battery 100% at the start, 99% at the end, in whole percents.
+
+**C2.** Battery saver on, a 5-minute timer, Start listening at 19:14:42, locked at 19:14:51, unlocked at 19:42:53, Stop at 19:43:20.
+
+- 17181 callbacks, about 600 in every full minute, also in the minute of the timer.
+- The timer rang at 19:19:25: "Interruption began" (Android's audio focus -2). At 19:19:42 "Interruption ended (should resume: true)" (focus back). Its sound is in the numbers: peaks of +1.7 and +1.2 dBFS in those minutes.
+- While the owner stopped the timer on the lock screen the app counted as being in front for about 0.4 s, in two pieces at 19:19:42. The POC showed the same after its interruptions. Not a failure.
+- Android was in deep Doze (`IDLE`) after 10 and after 20 minutes, with the microphone still running.
+- After Stop: microphone and service ended in the same second. Battery 97% at the start and the end.
+
+**C8.** On top of the match of C1 with its goal; battery saver switched off again.
+
+1. Start listening at 19:44:56, a second goal (10:00 +80:26 in the timeline), and the app swiped away from the recent apps. It was on the screen with the goal and the red bar at 19:45:43.
+   At 19:45:44 the swipe closed the screen; the app stopped listening by itself ("Microphone released (match closed)"), the microphone service ended and the notification went.
+   The process was still alive, so it was force-stopped from the computer about a second later, at 19:45:45.5. That is more than the plan asks; it makes sure the app really starts again.
+2. Opened at 19:48:11, a new process, straight on the match: 2-0, the two goals once each, "3 changes saved on this phone", the clock 10:00 +83:33, which is right to the second. No bar, no service, no use of the microphone.
+3. Start listening at 19:50:50 and the phone restarted with its power menu. The app's last saved numbers are from 19:51:27, when the phone sent it to the background on the way down.
+4. After the restart the owner switched Wireless debugging on again and opened the app at 19:54:16. The same: 2-0, both goals once, three changes, and at 20:12:07 the clock showed 10:00 +107:18, right within a second. No bar, no service, no microphone.
+5. Three seconds on "Voice": the page said that the app was closed while listening last time, and at its end were the saved numbers of that session: 37.4 s, audio 99.0%, longest quiet 0.1 s, no zeros, "STILL RUNNING".
+
+- The swipe of step 1 gave the app time to end listening properly, so that session's report was complete and not "cut short". The case of the plan's hypothesis, numbers kept for an app that had no time, was shown by the restart.
+- Nothing half-written: the app opened normally each time, with exactly the events that were tapped.
+
+**Not noted, all three:** what the bar said after unlocking (the owner did not report it), and whether the phone's own microphone sign in the status bar went out after Stop; only the system's side was read.
+Battery use says little: whole percents, short runs, and adb on Wi-Fi. A pocket, a real match, Bluetooth, calls and other phones were not part of it.
 
 ## Part 2: recognition
 
@@ -197,12 +248,34 @@ On the web those go to Claude, which was not asked here. So with perfect hearing
 
 ### The experiments
 
-**R0. Which recogniser, and is there offline Arabic?** Status: **not run.** Five minutes, nothing installed
+**R0. Which recogniser, and is there Arabic?** Status: **run** on the Galaxy A23 (SM-A235F, Android 14, build A235FXXSEEZB1) on 2026-12-05, in two parts: the owner looked at the settings, and a probe app asked Android itself.
+Nothing was downloaded, no sound was heard, transcribed or sent, nothing was paid. **No recogniser that an app can use has Arabic on this phone, installed or offered for download.**
 
-- *Steps:* on the test phone, write down the default voice input (Samsung's or Google's), and in Google's voice typing settings under offline speech every Arabic variant offered, with its exact name.
-- *Result:* none offline means R1 has nothing to test on this phone, and the owner chooses the next candidate ([arabic-voice.md](arabic-voice.md#decisions-for-the-owner)) before anything is built.
+*Part 1, the settings* (the owner, from pull request #100):
 
-**R1. What does the phone understand offline?** Status: **not run.** Needs no app and no account
+- Samsung Keyboard, Voice input: "Samsung voice input" is the one chosen. Settings, General management, Keyboard list and default: "Google voice typing" is in the list (it comes with the Google app; Gboard is not installed).
+- Google voice typing, Offline speech recognition: installed, "English (UK)" only. **No Arabic is installed, and none is offered for download.**
+
+*Part 2, the probe* ([tools/r0-probe](../tools/r0-probe/README.md); raw output in [r0-probe-2026-12-05.log](r0-probe-2026-12-05.log)). A small app with **no microphone and no internet permission**, so it could neither hear nor send anything.
+It listed Android's recognition services and asked each one `checkRecognitionSupport` (with no language, `ar-JO`, `ar-PS` and `ar-SA`) and the older language-details broadcast. It never called `startListening` or `triggerModelDownload`. Installed at 20:44, answers by 20:44:44, uninstalled afterwards.
+
+| Recogniser, as Android lists it | Default? | Installed | Offered for download | Arabic |
+| --- | --- | --- | --- | --- |
+| Speech Services by Google, `com.google.android.tts/…GoogleTTSRecognitionService` (build of 2026-10-26) | **Yes**: `voice_recognition_service`, and what `createSpeechRecognizer` gets | `en-GB` | 30 locales: German, English, Spanish, French, Hindi, Italian, Portuguese, Indonesian, Korean, Thai, Chinese, Polish, Russian, Turkish, Vietnamese, Japanese | **None installed, none offered** |
+| Android System Intelligence, `com.google.android.as/…AiAiSpeechRecognitionService` | What `createOnDeviceSpeechRecognizer` gets (`isOnDeviceRecognitionAvailable` true) | `en-GB` | The same 30 | **None** |
+| Samsung, `com.samsung.android.intellivoiceservice/.asr.SpeechRecognizerService` (1.1.12.34) | No | Not readable | Not readable | **Not usable by our app**, see below |
+
+- **Online languages: not reported.** Both Google services return an empty online list for every language, English too, and both language-details receivers (Google app, Speech Services) answer with no list.
+  So the probe says nothing about Arabic **online**. The web app's online `ar-JO` is Chrome's recogniser, another path. Trying it from an app means a sentence goes to Google: option B, the owner's decision, not done.
+- **Samsung's recogniser is closed to other apps.** It is not an Android `RecognitionService`: it answers a Samsung-only action (`android.intellivoiceservice.speech.RecognitionService`) with its own interface. Android refused to bind it for the probe ("serviceComponent is not RecognitionService").
+  Its configuration provider answered `error_code=-1` and logged "Can't use ASR feature from this package : com.scoreleader.r0probe". Its code (read from the phone's APK) serves only packages on a built-in list that are signed with one of three Samsung certificates. "Samsung voice input" is the keyboard's own feature, and no other app can reach it.
+- **Corrections to the first version of this entry:** the default service is Speech Services by Google, not `GoogleRecognitionService` of the Google app. The Google app (`com.google.android.googlequicksearchbox` 17.80.14) offers **no** recognition service to other apps on this phone, only a language-details receiver and hands-free voice search.
+  Exactly two services exist; the list is from Android (`cmd package query-services -a android.speech.RecognitionService`) and the probe saw the same two.
+- *Small things seen:* Speech Services answered each question three times, twice with the same lists and once with error 14 ("cannot check support"); every question had a full answer. The probe's closing line never came: the phone was locked, and Android very likely froze the app in the background after the last answer.
+- **What follows:** option A of [arabic-voice.md](arabic-voice.md) (Android's recogniser **on the phone**) is **out on this phone** with these versions, whichever service is asked. R1 cannot run offline. The download list belongs to Speech Services by Google and can grow with an update: run the probe again after one (it takes a minute).
+  Still possible: B (Google online, untested from an app), D (a model inside the app, R4), E to H (cloud, paid, behind our server); C needs an iPhone. **Which one is the owner's decision. Nothing of it was done.**
+
+**R1. What does the phone understand offline?** Status: **not run, and it can't run offline on the Galaxy A23:** R0 found no Arabic there. Online (option B) only with the owner's yes. Needs no app and no account
 
 - *Hypothesis:* the phone's own Arabic voice typing gets the action words right and loses names.
 - *Setup:* the test phone with Google's keyboard, Arabic downloaded for offline voice typing if the phone offers it. If it does not, that is the result.

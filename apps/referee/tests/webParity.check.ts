@@ -153,6 +153,6 @@ it('uses the web app’s words wherever both have the key', () => {
       assert.equal(text, theirs, `${language} ${key}`)
       shared++
     }
-    assert.ok(shared >= 36, `${shared} shared keys`)
+    assert.ok(shared >= 40, `${shared} shared keys`)
   }
 })
