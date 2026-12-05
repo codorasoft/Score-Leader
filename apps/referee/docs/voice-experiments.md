@@ -242,18 +242,22 @@ On the web those go to Claude, which was not asked here. So with perfect hearing
 
 ### The experiments
 
-**R0. Which recogniser, and is there offline Arabic?** Planned in pull request #98, which adds it to this list. Status: **partly answered** on the Galaxy A23 on 2026-12-05, apart from part 1 and with nothing installed or downloaded
+**R0. Which recogniser, and is there offline Arabic?** Planned in pull request #98, which adds it to this list. Status: **run** on the Galaxy A23 on 2026-12-05, apart from part 1, with nothing installed or downloaded. **No offline Arabic through Google voice typing**
 
-- *What the owner saw:* Samsung Keyboard, Voice input: "Samsung voice input" is the one chosen. Settings, General management, Keyboard list and default: there is no "Google voice typing" in the list.
+- *What the owner saw:*
+  - Samsung Keyboard, Voice input: "Samsung voice input" is the one chosen.
+  - Settings, General management, Keyboard list and default: "Google voice typing" is in the list. It comes with the Google app; it is not Gboard.
+    (The first version of this entry said that it was not in the list. The owner looked again: it is.)
+  - Google voice typing, Offline speech recognition: installed, "English (UK)" only. **No Arabic is installed, and none is offered for download** in the list of all languages.
 - *What adb showed* (package names and Android's speech recognition services only):
   - The keyboard is Samsung's (`com.samsung.android.honeyboard` 5.8.30.7). Google's keyboard, Gboard, is not installed.
   - Android's default recognition service, the one an app gets from `createSpeechRecognizer`, is `GoogleRecognitionService` of the Google app (`com.google.android.googlequicksearchbox` 17.80.14).
   - Recognition services are also offered by Android System Intelligence (`com.google.android.as`) and Speech Services by Google (`com.google.android.tts`, build of 2026-10-26).
   - Samsung's voice service (`com.samsung.android.intellivoiceservice`) is installed.
-- **Not answered:** whether the recogniser on the phone, the one `createOnDeviceSpeechRecognizer` or `expo-speech-recognition` would use, has Arabic offline. Nobody looked at the Google app's own settings for offline speech,
-  nor at the languages of Samsung's voice input. So R1 has nothing to start from yet: as written it needs Google voice typing in a keyboard, and on this phone that would mean installing Gboard first.
-- **To settle it, not done:** look at the offline speech languages in the Google app's voice settings, or ask Android in a small test build of this app which languages the on-device recogniser supports
-  (`checkRecognitionSupport`, `getSupportedLocales` in `expo-speech-recognition`). Which of the two, and whether Gboard may be installed on the test phone, is the owner's choice.
+- *What follows for #98:* its option A, Android's recogniser offline, is **not available on this phone through Google voice typing**, and R1 cannot run offline as written. By #98's own rule ("no offline Arabic: A is out on this phone"),
+  the owner now chooses between B, the same recogniser online with every sentence going to Google, and the other options there, before anything else is built. **That is the owner's decision. Nothing of it was done.**
+- **Not answered:** the languages of Samsung's voice input and whether it works offline, and what the on-device recogniser reports to an app (`checkRecognitionSupport`, `getSupportedLocales` in `expo-speech-recognition`).
+  The keyboard's settings page is strong evidence for Google's side, not proof of what an app would get. A small test build of this app could ask Android; not done.
 
 **R1. What does the phone understand offline?** Status: **not run.** Needs no app and no account
 
