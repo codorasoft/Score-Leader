@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  R1 online test: Android's own recogniser, online, in Palestinian Arabic. See README.md.
+  No INTERNET permission: this app sends nothing itself. RECORD_AUDIO is asked at run time, and only after the owner's
+  consent flag and Agree on the screen (level 2). Launched without the flag, the app only asks what languages are reported.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.scoreleader.r1online">
+
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+  <queries>
+    <intent><action android:name="android.speech.RecognitionService" /></intent>
+  </queries>
+
+  <application android:label="R1 online test" android:allowBackup="false">
+    <activity android:name=".OnlineActivity" android:exported="true" android:screenOrientation="portrait">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>
