@@ -16,7 +16,7 @@ Nothing in this document has been run unless it says so. The limits are set befo
 
 ### What the POC showed, and what that is worth here
 
-One Samsung Galaxy A23 (Android 14), release build of `apps/mobile`, 4 and 5 December 2026. Source: `apps/mobile/docs/device-test-plan.md` at `01af935` (pull request #91).
+One Samsung Galaxy A23 (Android 14), release build of `apps/mobile`, 4 and 5 December 2026. Source: [poc/device-test-plan.md](poc/device-test-plan.md#results), from pull request #91 at `01af935`.
 
 | Passed there | Audio received | With this app |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ with Samsung. The capture code and the library are the same, so one short run ea
 Use the APK from GitHub ("Artifacts" of the workflow "Referee app") or a release build of your own. Never a development build. It is signed with a public test key, so it is for a test phone only.
 
 **Start:** open a match, scroll down to "Voice", allow what it asks for, press **Start listening**. The red bar at the bottom says "Sound is arriving".
-**End:** press **Stop listening**, hold the word **"Voice" for three seconds**, press **Share as text**, and send the text to yourself. It has numbers and times, no sound and no names.
+**End:** press **Stop listening**, hold the word **"Voice" for three seconds and let go**, press **Share as text**, and send the text to yourself. It has numbers and times, no sound and no names.
 
 With a computer on adb, `npm run test:locked -- --minutes 15 --serial <phone>` does the locked part and collects Android's side too.
 
@@ -113,7 +113,7 @@ Play a radio or a podcast about two metres away in all of them: a muted micropho
 
 - *Hypothesis:* the match is complete, listening stays off until somebody starts it, and the numbers up to 30 seconds before the end are still there.
 - *Setup:* a running match with a goal.
-- *Steps:* 1. Start listening, record a goal, and swipe the app away at once. 2. Open it: the goal is there, the clock has gone on, no bar. 3. Start listening again and restart the phone. 4. Open the app again, the same. 5. Hold "Voice" for three seconds and share: the end of the text has the saved numbers.
+- *Steps:* 1. Start listening, record a goal, and swipe the app away at once. 2. Open it: the goal is there, the clock has gone on, no bar. 3. Start listening again and restart the phone. 4. Open the app again, the same. 5. Hold "Voice" for three seconds, let go, and share: the end of the text has the saved numbers.
 - *Pass:* all of that. *Fail:* a lost or doubled goal, or a microphone that is on without a tap.
 
 **C9. Another app wants the microphone.** Status: **not run on a phone**
@@ -226,7 +226,7 @@ Read on 2026-12-05. **None was called, installed or integrated**, and no accurac
 | **[Vosk](https://alphacephei.com/vosk/models)** | Models of 318 MB (16.4% word errors on television news) and 1.3 GB, and Tunisian ones. No Levantine | Yes | As samples, through a native module of our own | A stream by design | None | 318 MB model: Apache 2.0. The 1.3 GB one is **AGPL**: not for this app without legal advice |
 | **[NVIDIA FastConformer Arabic](https://huggingface.co/nvidia/stt_ar_fastconformer_hybrid_large_pcd_v1.0)** | 13% word errors on read sentences; its card warns about dialects | Possible in principle; nobody here has put it on a phone | A native module of our own | Not a streaming model | None | CC-BY 4.0: name the source |
 | **[Google Cloud Speech-to-Text](https://docs.cloud.google.com/speech-to-text/docs/speech-to-text-supported-languages)** | Jordan, Palestine, Lebanon and others with three models, Syria with one (`chirp_3`). Takes a list of expected words: the players' names | No | Yes, as a stream through a server of ours, never with a key in the app | Yes, in pieces | [$0.016 a minute](https://cloud.google.com/speech-to-text/pricing) | Sound goes to Google, EU region possible. [Not kept](https://docs.cloud.google.com/speech-to-text/docs/data-usage-faq) unless one opts in |
-| **[Azure Speech](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=stt)** | Jordan, Palestine, Syria, Lebanon and others. The table names phrase lists only for `ar-SA` | No | The same | Yes | [$1 an hour](https://prices.azure.com/api/retail/prices?$filter=contains(productName,%27Speech%27)) as a stream (West Europe); 5 hours a month free | Sound goes to Microsoft; as a stream "[no data is stored at rest](https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/speech-service/speech-to-text/data-privacy-security)" |
+| **[Azure Speech](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=stt)** | Jordan, Palestine, Syria, Lebanon and others. The table names phrase lists only for `ar-SA` | No | The same | Yes | [$1 an hour](https://prices.azure.com/api/retail/prices?$filter=meterName%20eq%20%27S1%20Speech%20To%20Text%27%20and%20armRegionName%20eq%20%27westeurope%27) as a stream (West Europe); 5 hours a month free | Sound goes to Microsoft; as a stream "[no data is stored at rest](https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/speech-service/speech-to-text/data-privacy-security)" |
 
 What 40 commands of 5 seconds cost an evening in the cloud: about 5 cents. Two hours of continuous listening: about 2 dollars, and two hours of everybody's voices at somebody else's computer.
 
