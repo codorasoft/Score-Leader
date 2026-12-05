@@ -1,18 +1,21 @@
 # Arabic voice: from a spoken sentence to a confirmed command
 
 Written on 2026-12-05. Research and design only: nothing was built into the app, no recogniser was called, no sound was sent anywhere, nothing was paid for.
+**Updated the same day with R0** ([voice-experiments.md](voice-experiments.md#the-experiments-1)): the owner's look at the settings of the Galaxy A23 and a probe app ([tools/r0-probe](../tools/r0-probe/README.md)) that asked Android for every recogniser's languages, without a microphone or internet permission. **The test phone has no Arabic in any recogniser an app can use.** The decision below is changed accordingly.
 Every fact from outside this repository was read on 2026-12-05 from the page linked beside it, unless another date is given. What could not be verified is in [its own section](#what-is-not-known).
 The experiments are in [voice-experiments.md](voice-experiments.md), the app's design in [architecture.md](architecture.md) and [one-mobile-app.md](one-mobile-app.md).
 
 ## The decision
 
-1. **First version: hold to talk, with the phone's own recogniser running on the phone** (Android `SpeechRecognizer` on-device, Arabic, through `expo-speech-recognition`), the players' names given to it as hints, and **the web app's rules on the phone** to turn the text into a command.
-2. **Nothing is ever guessed.** What the rules can't settle becomes a question (the action, and a few players to choose from) in the usual button flow, and every command is shown in Arabic and tapped before `MatchRecorder.record()`.
-3. **Fallback, in this order, each an owner's decision:** (a) the same recogniser and code with "on the phone only" switched off, which sends the referee's sentence to Google exactly as the web app does today; (b) a paid cloud recogniser (Google Chirp 3 `ar-PS`/`ar-JO`, or OpenAI) behind a server function of ours, fed with our own capture.
-4. **Whisper on the phone is not the next step.** The published numbers for Palestinian and Jordanian speech are poor even for the largest model, the small ones are worse, and the test phone is a mid-range one. It stays R4.
-5. **What decides it:** R0 and R1 (an hour, one person, aeroplane mode, no app and no account), then R2 at the pitch and R3 with five people. Switch when the limits below fail; [the experiment](#the-deciding-experiment) has the numbers.
+1. **The recogniser on the phone (option A) is out on the test phone.** R0 found no Arabic, installed or offered for download, in either recogniser an app can reach on the Galaxy A23 (Speech Services by Google, the default; Android System Intelligence, the on-device one). Samsung's recogniser can't be used by other apps at all. By this document's own rule below, the first version moves to the fallback.
+2. **What stays, whichever recogniser:** hold to talk; the players' names as hints; **the web app's rules on the phone** to turn the text into a command; **nothing is ever guessed**: what the rules can't settle becomes a question (the action, and a few players to choose from) in the usual button flow, and every command is shown in Arabic and tapped before `MatchRecorder.record()`.
+   The app's voice code should take the recogniser as a choice behind one small interface, so A can come back for phones that have Arabic offline (run the probe on them) without a rewrite.
+3. **The fallback, each step an owner's decision, in this order:** (a) **B**, the same Android recogniser online (`requiresOnDeviceRecognition` off), which sends the referee's sentence to Google as the web app's browser recogniser does today. Free, and the smallest change. Whether Speech Services by Google takes Arabic online **from an app** is not known: it reports no online languages at all, for any language.
+   (b) a paid cloud recogniser (Google Chirp 3 `ar-PS`/`ar-JO`, Azure, or OpenAI) behind a server function of ours, fed with our own capture. Each step means `INTERNET` in the release build and a sentence leaving the phone, so the store forms and the privacy text change.
+4. **Whisper on the phone is not the next step.** The published numbers for Palestinian and Jordanian speech are poor even for the largest model, the small ones are worse, and the test phone is a mid-range one. It stays R4, now the only fully offline option left on this phone.
+5. **What decides it next:** R1 **online** with the owner's own voice only (B), after the owner's yes, then R2 at the pitch and R3 with five people. Switch when the limits below fail; [the experiment](#the-deciding-experiment) has the numbers.
 
-**Switch from 1 to 3a or 3b when:** the phone offers no offline Arabic (R0), or R1/R2 write fewer than 70% of the names as the list spells them, or let a wrong action through the rules, or nine of ten results take more than 3 seconds.
+**Switch from A to the fallback when:** the phone offers no offline Arabic (R0: **this is what happened on the Galaxy A23**), or R1/R2 write fewer than 70% of the names as the list spells them, or let a wrong action through the rules, or nine of ten results take more than 3 seconds.
 **Switch back or stop voice when:** no candidate reaches the limits of [voice-experiments.md](voice-experiments.md#the-limits-before-anything-is-tried) with five speakers. Buttons stay the main way in either way.
 
 ## What exists today
@@ -41,7 +44,8 @@ What the history of those files says was learned (`git log -- src/lib/speech.ts 
 - **Our audio:** `EXTRA_AUDIO_SOURCE` takes an open audio stream, but "if … the recognizer does not support this feature, the recognizer will open the mic". In practice the recogniser takes the microphone.
 - **Which Arabic, offline:** no official list was found for the platform recogniser. Google's newer [ML Kit speech recognition](https://developers.google.com/ml-kit/genai/speech-recognition/android) (alpha, `1.0.0-alpha2`) lists **no Arabic in its basic mode** and only `ar-SA` (beta) in its advanced mode, which needs Pixel 10 class hardware. A Galaxy A23 is not among them.
 - The reference marks `createOnDeviceSpeechRecognizer` as deprecated in a coming Android version ("API level 10000"); the page names no replacement. Not urgent for Android 14 phones, worth watching.
-- **Samsung:** a Samsung phone can have Samsung's own service as the default; `expo-speech-recognition` warns that Bixby "may not return results" for some calls and lets the app choose a service by package. Which service answers on the A23, and with which Arabic, has to be read on the phone (R0).
+- **On the Galaxy A23 (R0):** both Android services (Speech Services by Google, the default; Android System Intelligence, the on-device one) have `en-GB` installed and offer the same 30 locales for download, **none of them Arabic**. Neither reports any online language.
+- **Samsung:** `expo-speech-recognition` warns that Bixby "may not return results" for some calls and lets the app choose a service by package. On the A23 that choice does not exist: Samsung's recogniser is not an Android `RecognitionService`, and its own interface serves only Samsung-signed apps on a built-in list (R0). "Samsung voice input" is a feature of Samsung's keyboard, not something an app can call.
 
 **iPhone.** `SpeechTranscriber` (iOS 26) does **not** support Arabic: it listed it by mistake, an Apple account wrote in January 2026 ([forum](https://developer.apple.com/forums/thread/797835)). `DictationTranscriber` and the older `SFSpeechRecognizer` remain; whether either has Arabic **on the device** can only be asked on an iPhone (`supportsOnDeviceRecognition`). There is none.
 
@@ -78,8 +82,8 @@ Speed: whisper.rn's own figures are about 2 s for a base result on a Snapdragon 
 
 | | Arabic and dialect (evidence) | Names | Offline | Privacy | Time to text | Cost, 10 coaches a month | Battery | Effort | Risk |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **A. Android recogniser, on the phone** | Unknown: no list, no numbers. R0/R1 answer it in an hour | Hints exist; honoured? unknown | Yes, if the pack exists | Sound stays on the phone | Unknown; R1 shows it roughly | $0 | A few seconds of work per command | One library, a screen, the mapping. Days | Arabic offline may not exist on the A23; Samsung's service; future deprecation |
-| **B. Same, online** | Google's, as the web app uses today; no numbers | As A | No | Sound to Google under Google's terms; no contract of ours | Unknown; the web app's measurements of the browser's recogniser ([voiceMetrics.ts](../../../src/lib/voiceMetrics.ts)) give a hint | $0 | As A | **One switch** in A's code, plus `INTERNET` for nothing else | Breaks the app's promise; store forms and privacy text change |
+| **A. Android recogniser, on the phone** | **None on the Galaxy A23** (R0): no Arabic installed or offered by either service. Other phones unknown | Hints exist; honoured? unknown | Not on the A23 | Sound stays on the phone | Unknown; R1 shows it roughly | $0 | A few seconds of work per command | One library, a screen, the mapping. Days | Arabic offline may not exist on the A23; Samsung's service; future deprecation |
+| **B. Same, online** | Google's, as the web app's browser uses today; no numbers. Whether the A23's service takes Arabic online from an app: not reported (R0), untested | As A | No | Sound to Google under Google's terms; no contract of ours | Unknown; the web app's measurements of the browser's recogniser ([voiceMetrics.ts](../../../src/lib/voiceMetrics.ts)) give a hint | $0 | As A | **One switch** in A's code, plus `INTERNET` for nothing else | Breaks the app's promise; store forms and privacy text change |
 | C. iPhone recogniser | Unknown; `SpeechTranscriber` has none | Hints exist | Unknown | On the phone if offline | Unknown | $0 | Small | Same library as A | No iPhone to test |
 | D. Whisper on the phone | Published: about 50% word errors on Palestinian TV for the **largest** model; small ones worse | Prompt | Yes | On the phone | Very likely over 3 s for base on the A23 (inference) | $0, but a 142 to 466 MB download | Heavy bursts | Native library, model download, memory. Weeks | Slow and weak where it matters |
 | E. Google Cloud, `ar-PS` | Locale exists; no numbers | Model adaptation | No | Contract; not kept unless opted in; EU region | Unknown | ~$3.70 (if billed per second: not confirmed for V2) | Small | Server function, upload of our audio, `INTERNET`, sign-in. A week or more | Network at the pitch; consent; Apple 5.1.2 |
@@ -183,9 +187,10 @@ A press that failed to capture is never a recognition miss, and a misheard sente
 
 ## The deciding experiment
 
-**R0, five minutes, nothing installed.** On the Galaxy A23: which voice input is the default (Samsung or Google), and does Google's voice typing offer **offline** Arabic, and which variants (Levant, Jordan, Palestine, Saudi)? Write down the exact names. No offline Arabic: A is out on this phone, and the owner chooses between B and E to H before anything else is built.
+**R0, done on 2026-12-05.** On the Galaxy A23: which recogniser is the default, and does any recogniser an app can use offer Arabic offline? **No:** neither Google service has Arabic installed or offers it for download, and Samsung's is closed to other apps ([results](voice-experiments.md#the-experiments-1)). So A is out on this phone, and the owner chooses between B and E to H before anything else is built.
+The probe ([tools/r0-probe](../tools/r0-probe/README.md)) runs in a minute on any Android 14 phone over adb: run it on a referee's phone before assuming the same there, and again after Speech Services by Google updates.
 
-**R1, an hour, one person** ([voice-experiments.md](voice-experiments.md#the-experiments-1), refined): aeroplane mode, keyboard microphone, the 74 sentences of [voice-sentences.tsv](voice-sentences.tsv) read once by a Levantine speaker, phone in the hand, quiet room. Only the text is kept. Then `npm run score:voice -- r1.tsv --rules --by kind`: the rules make the commands from the heard text, and the tool counts the names written as the list spells them.
+**R1, an hour, one person.** As written it needs offline Arabic, so **it can't run on the A23**. With the owner's yes it runs online instead (B): the same steps with aeroplane mode off, the owner's own voice only, every sentence going to Google. ([voice-experiments.md](voice-experiments.md#the-experiments-1), refined): aeroplane mode, keyboard microphone, the 74 sentences of [voice-sentences.tsv](voice-sentences.tsv) read once by a Levantine speaker, phone in the hand, quiet room. Only the text is kept. Then `npm run score:voice -- r1.tsv --rules --by kind`: the rules make the commands from the heard text, and the tool counts the names written as the list spells them.
 
 | R1 | Go on with A | Drop A |
 | --- | --- | --- |
@@ -205,7 +210,9 @@ A press that failed to capture is never a recognition miss, and a misheard sente
 
 ## What is not known
 
-- **Whether the A23 has offline Arabic at all, in which variant, and from which service.** No official list was found; R0 answers it.
+- ~~Whether the A23 has offline Arabic at all.~~ **Answered by R0: it has none**, from any service an app can use.
+- Whether Speech Services by Google on the A23 recognises Arabic **online** when an app asks: it reports no online languages at all. Only a real sentence answers it, and that sentence goes to Google (B, the owner's decision).
+- Whether other referees' phones (other makers, newer Android, Pixels) have Arabic offline. The probe answers it per phone in a minute.
 - **Any accuracy number for Palestinian or Jordanian commands, for any recogniser on the list.** The only published dialect numbers are for open models on TV speech (above). For names, none at all.
 - Whether Android's offline recogniser honours `EXTRA_BIASING_STRINGS` for Arabic, and whether `expo-speech-recognition` 58.1.2 builds with React Native 0.88 and the New Architecture (its README names neither).
 - Time to text for every candidate on our phone and at our pitch.
@@ -219,8 +226,8 @@ A press that failed to capture is never a recognition miss, and a misheard sente
 
 | # | Question | Recommendation |
 | --- | --- | --- |
-| 1 | Run R0 and R1 on the A23 | Yes, first. An hour, free, nothing leaves the phone |
-| 2 | If the phone has no offline Arabic: B (Google, free, as the web app today) or a paid cloud service? | B for a trial with the owner's own voice only; a cloud service behind our server before any other referee uses it, because then there is a contract and a retention setting |
+| 1 | Run R0 and R1 on the A23 | **R0 done: no offline Arabic.** R1 can't run offline on this phone |
+| 2 | **Now open:** the phone has no offline Arabic. B (Google online, free, as the web app's browser today) or a paid cloud service? | B for a trial with the owner's own voice only (R1 online); a cloud service behind our server before any other referee uses it, because then there is a contract and a retention setting |
 | 3 | A field "how the name is said" per player | Yes. It is the only reliable answer to Latin rosters and nicknames, and it feeds the recogniser's hints |
 | 4 | Auto-save without Confirm, as on the web | No, never in this app |
 | 5 | Claude on the phone when online | Later (step 10), as a suggester with 5 s, after consent |
