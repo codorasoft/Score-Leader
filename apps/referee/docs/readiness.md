@@ -15,7 +15,7 @@ typecheck and lint clean, **106 tests in 18 suites, all passing** (Node 24.15).
 | What neither has | Periods, extra time, goal limit, end of the match, draw rules, shoot-out, result, next match, suspension countdown and Return early, interception, the session's table |
 | Can it replace the web screen for one real coach? | **Not for the record of a real evening** until the server accepts commands (sync design Step 3). Nothing may be sent before that, and Step 3 comes after #96 and a month of watching it |
 | What can be done before that | A **shadow evening**: the web stays the record, the app runs beside it on a booking typed into the phone, and the two are compared afterwards. It needs batches A to D below and no server change |
-| Next pull request | A2: [split `MatchScreen.tsx` into one file per question](#batch-a-record-during-play-what-the-rules-already-know), no change of behaviour. Own goal (A1) is done in #99 |
+| Next pull request | A2: [split `MatchScreen.tsx` into one file per question](#batch-a-record-during-play-what-the-rules-already-know), no change of behaviour: **draft #101**. Own goal (A1) is done in #99 |
 
 ## 1. Feature matrix
 
@@ -105,7 +105,7 @@ Sizes: S under 150 changed lines, M 150 to 400, L more. "Emulator" is the Androi
 | # | Goal | Files | Rules and tests | Screen | Emulator / phone | Risk | Size | Needs |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A1 | Own goal: **done, #99** | [below](#6-the-next-pull-request) | A pure builder; tests through the recorder | "Own goal" under "Who scored?" | Emulator only | Low | S | — |
-| **A2** | **Split `MatchScreen.tsx` (315 lines after #99) into one file per question**, no change of behaviour | `src/screens/match/*.tsx` | None new; `npm run check` | Same | Emulator: every flow once in both languages | Low, but every later screen PR conflicts without it | S | A1 |
+| **A2** | **Split `MatchScreen.tsx` (315 lines after #99) into one file per question**, no change of behaviour. **Draft #101** | `src/screens/match/*.tsx` | None new; `npm run check` | Same | Emulator: every flow once in both languages | Low, but every later screen PR conflicts without it | S | A1 |
 | A3 | Swap | `screens/match/Swap.tsx`, `domain/actions.ts`, words | `swapChoices(setup, state, first)`: the second player only from another team, waiting teams included; refused swap shows `swap_outdated` | Two steps as the web; allowed before Start | Emulator: swap, goal by a swapped player counts for his new team, undo, force-stop | Low | M | A2 |
 | A4 | Cards and the suspension countdown | `screens/match/Card.tsx`, `domain/suspensions.ts`, words | `openSuspensions(state, now)` from `occurredAt` and the minutes, never from a timer; undo of the card ends it; tests for background, kill, pause | Card tile when `cards` is on; yellow at once, red asks 2 or 3; countdown list, "RETURN NOW" at 0 | Emulator: 2 minutes in the background. **Phone:** 10 minutes locked, the countdown right afterwards | Medium: the timing rule ([decision 2](#7-decisions-for-the-owner)) | M | A2 |
 | A5 | Return early | `types.ts`, `match.ts`, words, Card list | New command `suspension_end { target }` as sync design 6.1; refused when no open suspension; a second tap is the same command; parity: the web's `suspension_ended_at` | "Return early" on each line | Emulator | Medium: a new command type is permanent in the log | S | A4 |
