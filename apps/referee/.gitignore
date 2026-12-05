@@ -1,0 +1,14 @@
+node_modules/
+.expo/
+dist/
+/android/
+/ios/
+*.tsbuildinfo
+expo-env.d.ts
+.env*
+*.keystore
+*.jks
+*.p8
+*.p12
+*.mobileprovision
+/test-results/

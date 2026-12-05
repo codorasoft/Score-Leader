@@ -1,0 +1,38 @@
+{
+  "name": "score-leader-referee",
+  "version": "0.0.1",
+  "private": true,
+  "main": "index.ts",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "android:release": "expo run:android --variant release",
+    "ios": "expo run:ios",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tests/tsconfig.json",
+    "lint": "oxlint --deny-warnings",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/**/*.check.ts\"",
+    "test:locked": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/locked-screen-test.ts",
+    "score:voice": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/score-voice.ts",
+    "check": "npm run typecheck && npm run lint && npm test"
+  },
+  "dependencies": {
+    "expo": "~58.1.1",
+    "expo-battery": "~58.0.4",
+    "expo-constants": "~58.0.16",
+    "expo-crypto": "~58.0.9",
+    "expo-file-system": "~58.0.16",
+    "expo-sqlite": "~58.0.18",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-audio-api": "1.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/react": "~19.3.0",
+    "oxlint": "^1.96.0",
+    "typescript": "~6.0.3"
+  }
+}
