@@ -1,0 +1,107 @@
+# R0 probe on the Galaxy A23 (SM-A235F, Android 14), 2026-12-05. Probe APK sha256 94ed095fe90f602a401d9012f61828f89affdd9eecbcf58f87464fc7408cbf97, built from apps/referee/tools/r0-probe.
+# Part 1: the probe's own lines (logcat tag R0PROBE).
+12-05 20:44:29.277 I/R0PROBE (23006): BEGIN model=SM-A235F android=14 sdk=34 build=UP1A.231005.007.A235FXXSEEZB1
+12-05 20:44:29.278 I/R0PROBE (23006): held RECORD_AUDIO=false INTERNET=false
+12-05 20:44:29.280 I/R0PROBE (23006): setting voice_recognition_service=com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService
+12-05 20:44:29.281 I/R0PROBE (23006): isRecognitionAvailable=true
+12-05 20:44:29.281 I/R0PROBE (23006): isOnDeviceRecognitionAvailable=true
+12-05 20:44:29.282 I/R0PROBE (23006): services android.speech.RecognitionService: 2
+12-05 20:44:29.288 I/R0PROBE (23006):   service com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSpeechRecognitionService label="Android System Intelligence" version=U.42.playstore.oemfull.718292094
+12-05 20:44:29.291 I/R0PROBE (23006):   service com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService label="Speech recognition and synthesis" version=googletts.google-speech-apk_20261026.00_p0.1007071969
+12-05 20:44:29.291 I/R0PROBE (23006): services android.intellivoiceservice.speech.RecognitionService (Samsung, not Android's interface): 1
+12-05 20:44:29.292 I/R0PROBE (23006):   service com.samsung.android.intellivoiceservice/.asr.SpeechRecognizerService permission=com.samsung.android.intellivoiceservice.ai.asr.permission.BIND_SPEECH_RECOGNITION_SERVICE
+12-05 20:44:29.292 I/R0PROBE (23006):   activity RECOGNIZE_SPEECH com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSActivity
+12-05 20:44:29.294 I/R0PROBE (23006): getVoiceDetailsIntent=null
+12-05 20:44:29.344 I/R0PROBE (23006): samsung provider call get_locale_list -> {error_code=-1; }
+12-05 20:44:29.345 I/R0PROBE (23006): samsung provider call getLocaleList -> {error_code=-1; }
+12-05 20:44:29.616 I/R0PROBE (23006): details com.google.android.tts/com.google.android.libraries.speech.modelmanager.languagepack.legacy.LanguagePackDetailsReceiver_Receiver code=-1 preference=null ARABIC supported=null
+12-05 20:44:29.641 I/R0PROBE (23006): details com.google.android.tts/com.google.android.libraries.speech.modelmanager.languagepack.legacy.LanguagePackDetailsReceiver_Receiver keys=android.util.MapCollections$KeySet@0 ALL supported=null
+12-05 20:44:29.680 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=null ERROR 14 CANNOT_CHECK_SUPPORT
+12-05 20:44:29.698 I/R0PROBE (23006): support default lang=ar-SA ERROR 14 CANNOT_CHECK_SUPPORT
+12-05 20:44:29.708 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=null ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:29.746 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=null ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:29.768 I/R0PROBE (23006): support default lang=ar-PS ERROR 14 CANNOT_CHECK_SUPPORT
+12-05 20:44:29.836 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=null ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:29.844 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=null ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:29.859 I/R0PROBE (23006): support default lang=ar-SA ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:29.872 I/R0PROBE (23006): support default lang=ar-SA ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:29.880 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=ar-SA ERROR 14 CANNOT_CHECK_SUPPORT
+12-05 20:44:29.891 I/R0PROBE (23006): support default lang=ar-SA ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:29.912 I/R0PROBE (23006): support default lang=ar-SA ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:29.930 I/R0PROBE (23006): support default lang=ar-PS ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:29.950 I/R0PROBE (23006): support default lang=ar-PS ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:29.970 I/R0PROBE (23006): support default lang=null ERROR 14 CANNOT_CHECK_SUPPORT
+12-05 20:44:29.985 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=ar-PS ERROR 14 CANNOT_CHECK_SUPPORT
+12-05 20:44:29.994 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=ar-JO ERROR 14 CANNOT_CHECK_SUPPORT
+12-05 20:44:30.008 I/R0PROBE (23006): support default lang=ar-PS ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:30.019 I/R0PROBE (23006): support default lang=ar-PS ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:30.031 I/R0PROBE (23006): support default lang=ar-JO ERROR 14 CANNOT_CHECK_SUPPORT
+12-05 20:44:30.043 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=ar-SA ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:30.054 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=ar-SA ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:30.066 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=ar-SA ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:30.077 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=ar-SA ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:30.090 I/R0PROBE (23006): support default lang=null ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:30.103 I/R0PROBE (23006): support default lang=null ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:30.116 I/R0PROBE (23006): support default lang=null ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:30.132 I/R0PROBE (23006): support default lang=null ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:30.145 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=ar-PS ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:30.159 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=ar-PS ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:30.174 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=ar-PS ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:30.188 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=ar-PS ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:30.204 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=ar-JO ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:30.219 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=ar-JO ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:30.237 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=ar-JO ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:30.258 I/R0PROBE (23006): support com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService lang=ar-JO ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:30.279 I/R0PROBE (23006): support default lang=ar-JO ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:30.295 I/R0PROBE (23006): support default lang=ar-JO ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:30.311 I/R0PROBE (23006): support default lang=ar-JO ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:30.328 I/R0PROBE (23006): support default lang=ar-JO ALL installed=[en-GB] pending=[] downloadable=[de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-IE, en-IN, en-SG, en-US, es-ES, es-US, fr-BE, fr-CH, fr-FR, hi-IN, it-CH, it-IT, pt-BR, fr-CA, id-ID, ko-KR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN, ja-JP] online=[]
+12-05 20:44:30.419 I/R0PROBE (23006): details com.google.android.googlequicksearchbox/com.google.android.apps.gsa.languagepack.LanguagePackDetailsReceiver_Receiver code=-1 preference=null ARABIC supported=null
+12-05 20:44:30.444 I/R0PROBE (23006): details com.google.android.googlequicksearchbox/com.google.android.apps.gsa.languagepack.LanguagePackDetailsReceiver_Receiver keys=android.util.MapCollections$KeySet@ef1218f7 ALL supported=null
+12-05 20:44:41.491 I/R0PROBE (23006): support com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSpeechRecognitionService lang=ar-SA ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:41.512 I/R0PROBE (23006): support com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSpeechRecognitionService lang=ar-SA ALL installed=[en-GB] pending=[] downloadable=[en-US, de-DE, es-ES, fr-FR, it-IT, en-AU, en-IE, en-SG, ja-JP, de-AT, de-BE, de-CH, en-CA, en-IN, es-US, fr-BE, fr-CA, fr-CH, hi-IN, id-ID, it-CH, ko-KR, pt-BR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN] online=[]
+12-05 20:44:41.529 I/R0PROBE (23006): support com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSpeechRecognitionService lang=null ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:41.548 I/R0PROBE (23006): support com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSpeechRecognitionService lang=null ALL installed=[en-GB] pending=[] downloadable=[en-US, de-DE, es-ES, fr-FR, it-IT, en-AU, en-IE, en-SG, ja-JP, de-AT, de-BE, de-CH, en-CA, en-IN, es-US, fr-BE, fr-CA, fr-CH, hi-IN, id-ID, it-CH, ko-KR, pt-BR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN] online=[]
+12-05 20:44:42.774 I/R0PROBE (23006): support com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSpeechRecognitionService lang=ar-JO ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:42.792 I/R0PROBE (23006): support com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSpeechRecognitionService lang=ar-JO ALL installed=[en-GB] pending=[] downloadable=[en-US, de-DE, es-ES, fr-FR, it-IT, en-AU, en-IE, en-SG, ja-JP, de-AT, de-BE, de-CH, en-CA, en-IN, es-US, fr-BE, fr-CA, fr-CH, hi-IN, id-ID, it-CH, ko-KR, pt-BR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN] online=[]
+12-05 20:44:42.809 I/R0PROBE (23006): support com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSpeechRecognitionService lang=ar-PS ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:42.827 I/R0PROBE (23006): support com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSpeechRecognitionService lang=ar-PS ALL installed=[en-GB] pending=[] downloadable=[en-US, de-DE, es-ES, fr-FR, it-IT, en-AU, en-IE, en-SG, ja-JP, de-AT, de-BE, de-CH, en-CA, en-IN, es-US, fr-BE, fr-CA, fr-CH, hi-IN, id-ID, it-CH, ko-KR, pt-BR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN] online=[]
+12-05 20:44:42.845 I/R0PROBE (23006): support on-device lang=ar-SA ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:42.864 I/R0PROBE (23006): support on-device lang=ar-SA ALL installed=[en-GB] pending=[] downloadable=[en-US, de-DE, es-ES, fr-FR, it-IT, en-AU, en-IE, en-SG, ja-JP, de-AT, de-BE, de-CH, en-CA, en-IN, es-US, fr-BE, fr-CA, fr-CH, hi-IN, id-ID, it-CH, ko-KR, pt-BR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN] online=[]
+12-05 20:44:42.883 I/R0PROBE (23006): support on-device lang=ar-PS ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:44.114 I/R0PROBE (23006): support on-device lang=ar-PS ALL installed=[en-GB] pending=[] downloadable=[en-US, de-DE, es-ES, fr-FR, it-IT, en-AU, en-IE, en-SG, ja-JP, de-AT, de-BE, de-CH, en-CA, en-IN, es-US, fr-BE, fr-CA, fr-CH, hi-IN, id-ID, it-CH, ko-KR, pt-BR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN] online=[]
+12-05 20:44:44.134 I/R0PROBE (23006): support on-device lang=ar-JO ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:44.153 I/R0PROBE (23006): support on-device lang=ar-JO ALL installed=[en-GB] pending=[] downloadable=[en-US, de-DE, es-ES, fr-FR, it-IT, en-AU, en-IE, en-SG, ja-JP, de-AT, de-BE, de-CH, en-CA, en-IN, es-US, fr-BE, fr-CA, fr-CH, hi-IN, id-ID, it-CH, ko-KR, pt-BR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN] online=[]
+12-05 20:44:44.172 I/R0PROBE (23006): support on-device lang=null ARABIC installed=[] pending=[] downloadable=[] online=[]
+12-05 20:44:44.194 I/R0PROBE (23006): support on-device lang=null ALL installed=[en-GB] pending=[] downloadable=[en-US, de-DE, es-ES, fr-FR, it-IT, en-AU, en-IE, en-SG, ja-JP, de-AT, de-BE, de-CH, en-CA, en-IN, es-US, fr-BE, fr-CA, fr-CH, hi-IN, id-ID, it-CH, ko-KR, pt-BR, th-TH, cmn-Hans-CN, cmn-Hant-TW, pl-PL, ru-RU, tr-TR, vi-VN] online=[]
+# Part 2: the system's lines about the same calls.
+12-05 20:44:29.315 W/SpeechRecognitionManagerServiceImpl( 1690): serviceComponent is not RecognitionService: ComponentInfo{com.samsung.android.intellivoiceservice/com.samsung.android.intellivoiceservice.asr.SpeechRecognizerService}
+12-05 20:44:29.315 E/SpeechRecognizer(23006): Bind to system recognition service failed with error 10
+12-05 20:44:29.342 E/SpeechRecognizerConfigProvider(18449): Can't use ASR feature from this package : com.scoreleader.r0probe
+12-05 20:44:29.345 E/SpeechRecognizerConfigProvider(18449): Can't use ASR feature from this package : com.scoreleader.r0probe
+# Part 3: adb, read only.
+settings get secure voice_recognition_service -> com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService
+### cmd package query-services --brief -a android.speech.RecognitionService
+2 services found:
+  Service #0:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+    com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSpeechRecognitionService
+  Service #1:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+    com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService
+
+### cmd package query-receivers --brief -a android.speech.action.GET_LANGUAGE_DETAILS
+2 receivers found:
+  Receiver #0:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.google.android.googlequicksearchbox/com.google.android.apps.gsa.languagepack.LanguagePackDetailsReceiver_Receiver
+  Receiver #1:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false
+    com.google.android.tts/com.google.android.libraries.speech.modelmanager.languagepack.legacy.LanguagePackDetailsReceiver_Receiver
+
+### cmd package query-activities --brief -a android.speech.action.RECOGNIZE_SPEECH
+1 activities found:
+  Activity #0:
+    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+    com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSActivity
+
