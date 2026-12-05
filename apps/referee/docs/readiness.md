@@ -1,6 +1,6 @@
 # Referee app: what is missing before it can replace the web match screen
 
-Written on 2026-12-05 against `main` at 6a779ee. A plan, no code. What is built and why is in [architecture.md](architecture.md); how the two Expo projects
+Written on 2026-12-05 against `main` at 6a779ee. A plan, no code. **Updated with #99 (own goal on the match screen, A1): done.** What is built and why is in [architecture.md](architecture.md); how the two Expo projects
 became one is in [one-mobile-app.md](one-mobile-app.md). "The sync design" is `docs/superpowers/specs/2026-12-04-match-sync-design.md`; its Step 2 is issue #96.
 
 Every claim below was read in the code at the place named. Line numbers are those of 6a779ee. `npm ci && npm run check` in this folder on that commit:
@@ -10,12 +10,12 @@ typecheck and lint clean, **106 tests in 18 suites, all passing** (Node 24.15).
 
 | Question | Answer |
 | --- | --- |
-| What the app records today | Clock start and pause, goal with an assist from a teammate, undo of the last event, timeline. All of it offline, kept in SQLite, right after a killed app |
-| What its rules know but its screen does not offer | Own goal, yellow and red card with 2 or 3 minutes, swap. Parity-tested against the web's own code over 300 random matches |
+| What the app records today | Clock start and pause, goal with an assist from a teammate, own goal (#99), undo of the last event, timeline. All of it offline, kept in SQLite, right after a killed app |
+| What its rules know but its screen does not offer | Yellow and red card with 2 or 3 minutes, swap. Parity-tested against the web's own code over 300 random matches |
 | What neither has | Periods, extra time, goal limit, end of the match, draw rules, shoot-out, result, next match, suspension countdown and Return early, interception, the session's table |
 | Can it replace the web screen for one real coach? | **Not for the record of a real evening** until the server accepts commands (sync design Step 3). Nothing may be sent before that, and Step 3 comes after #96 and a month of watching it |
 | What can be done before that | A **shadow evening**: the web stays the record, the app runs beside it on a booking typed into the phone, and the two are compared afterwards. It needs batches A to D below and no server change |
-| Next pull request | [Own goal on the match screen](#6-the-next-pull-request). The rule, its parity test and its undo words exist; only the screen is missing |
+| Next pull request | A2: [split `MatchScreen.tsx` into one file per question](#batch-a-record-during-play-what-the-rules-already-know), no change of behaviour. Own goal (A1) is done in #99 |
 
 ## 1. Feature matrix
 
@@ -26,7 +26,7 @@ Columns: **Web** is the reference behaviour. **Rule** is `src/domain` here: exis
 
 | Capability | Web (file:line) | Rule here | Screen | Tests | Differences that matter |
 | --- | --- | --- | --- | --- | --- |
-| **Own goal** | `components/GoalDialog.tsx:30-41` (a button under "Who scored?", then the player); `MTP:221-225` credits the other playing team; `utils/pitchOps.ts:56-59` stores `team_id` = the team it counts for | **Exists**: `domain/types.ts:37`, `domain/match.ts:61-62` (`otherTeam`) | **Missing**. Undo and timeline words exist (`match.undoOwnGoal`) | `match.check.ts` score; `webParity.check.ts` ("own", >100 times) | **Team convention:** the command's `teamId` is the player's **own** team and the goal counts for the other one. The web table stores the credited team. Same meaning as sync design 6.1, which turns it round on the server. No assist, as on the web |
+| **Own goal** | `components/GoalDialog.tsx:30-41` (a button under "Who scored?", then the player); `MTP:221-225` credits the other playing team; `utils/pitchOps.ts:56-59` stores `team_id` = the team it counts for | **Exists**: `domain/types.ts:37`, `domain/match.ts:61-62` (`otherTeam`); `domain/actions.ts` (`ownGoalAction`, #99) | **Exists (#99)**: "Own goal" under "Who scored?" and a question of its own with the Goal tap's moment (`screens/MatchScreen.tsx:124`, `128-140` after #99). Undo and timeline words existed (`match.undoOwnGoal`) | `match.check.ts` score; `webParity.check.ts` ("own", >100 times); `actions.check.ts` (8, #99) | **Team convention:** the command's `teamId` is the player's **own** team and the goal counts for the other one. The web table stores the credited team. Same meaning as sync design 6.1, which turns it round on the server. No assist, as on the web |
 | **Goal with assist** | `GoalDialog.tsx:57-79`: assist from **any** player on the pitch but the scorer, own team first; `pitchOps.ts:41-53` stores the assist with that player's team | **Exists**, stricter: `match.ts:114-118` refuses an assist from the other team (`assist_not_possible`) | Exists: `screens/MatchScreen.tsx:110-130`, teammates only | `match.check.ts`, parity (other-team assists left out on purpose) | **Intentional difference.** The sync design (6.1) accepts any player but the scorer and counts the goal without an assist it can't use. The app offering teammates only is allowed there. Keep it |
 | **Card** (yellow; red with 2 or 3 minutes) | `components/CardDialog.tsx:18-60`: player, colour, then minutes for red; `pitchOps.ts:61-66`; only when the league has `cards` (`MTP:530`, `MTP:665`) | **Exists**: `types.ts` `card`, `match.ts:108-113` (`feature_off`, clock not stopped) | **Missing** | `match.check.ts` "leaves cards and swaps to leagues that have them"; parity (red cards with 2, 3 or no minutes) | The web saves `suspension_started_at` at the **confirm** (`pitchOps.ts:64`, `now`); the app's `occurredAt` is the **first tap**. Seconds apart. The app's is the better moment; keep it |
 | **Suspension countdown** | `components/SuspensionCountdown.tsx:16-19`: wall-clock time since `suspension_started_at`, default 2 minutes; at 0 it says "RETURN NOW" and stays listed until Return early (`MTP:177-179`, `MTP:515-524`) | **Missing**: nothing derives open suspensions from the events | Missing | None | **Timing in the background:** the web counts wall-clock time, so a suspension runs on while the clock is paused and between periods. The app must compute it from timestamps like its clock (no timer counts), so it is right after the background or a killed app. Whether it should follow the match clock instead is an [owner decision](#7-decisions-for-the-owner) |
@@ -60,7 +60,7 @@ Columns: **Web** is the reference behaviour. **Rule** is `src/domain` here: exis
 
 | Priority | Exists (rule and screen) | Rule only | Missing |
 | --- | --- | --- | --- |
-| 1 | Undo, start and pause, goal with assist | Own goal, card, swap | Suspension countdown and Return early, periods and extra time, goal limit, end alert and screen on, draw rules, shoot-out, end and result, next match |
+| 1 | Undo, start and pause, goal with assist, own goal (#99) | Card, swap | Suspension countdown and Return early, periods and extra time, goal limit, end alert and screen on, draw rules, shoot-out, end and result, next match |
 | Rest | Timeline (one period), scoreboard | | Interception, roster, next up, session table, voice understanding, refused list, server data |
 
 ## 2. Before it can replace the web screen for one real coach
@@ -104,8 +104,8 @@ Sizes: S under 150 changed lines, M 150 to 400, L more. "Emulator" is the Androi
 
 | # | Goal | Files | Rules and tests | Screen | Emulator / phone | Risk | Size | Needs |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **A1** | **Own goal** | [below](#6-the-next-pull-request) | A pure builder; tests through the recorder | "Own goal" under "Who scored?" | Emulator only | Low | S | — |
-| A2 | Split `MatchScreen.tsx` (292 lines) into one file per question, no change of behaviour | `src/screens/match/*.tsx` | None new; `npm run check` | Same | Emulator: every flow once in both languages | Low, but every later screen PR conflicts without it | S | A1 |
+| A1 | Own goal: **done, #99** | [below](#6-the-next-pull-request) | A pure builder; tests through the recorder | "Own goal" under "Who scored?" | Emulator only | Low | S | — |
+| **A2** | **Split `MatchScreen.tsx` (315 lines after #99) into one file per question**, no change of behaviour | `src/screens/match/*.tsx` | None new; `npm run check` | Same | Emulator: every flow once in both languages | Low, but every later screen PR conflicts without it | S | A1 |
 | A3 | Swap | `screens/match/Swap.tsx`, `domain/actions.ts`, words | `swapChoices(setup, state, first)`: the second player only from another team, waiting teams included; refused swap shows `swap_outdated` | Two steps as the web; allowed before Start | Emulator: swap, goal by a swapped player counts for his new team, undo, force-stop | Low | M | A2 |
 | A4 | Cards and the suspension countdown | `screens/match/Card.tsx`, `domain/suspensions.ts`, words | `openSuspensions(state, now)` from `occurredAt` and the minutes, never from a timer; undo of the card ends it; tests for background, kill, pause | Card tile when `cards` is on; yellow at once, red asks 2 or 3; countdown list, "RETURN NOW" at 0 | Emulator: 2 minutes in the background. **Phone:** 10 minutes locked, the countdown right afterwards | Medium: the timing rule ([decision 2](#7-decisions-for-the-owner)) | M | A2 |
 | A5 | Return early | `types.ts`, `match.ts`, words, Card list | New command `suspension_end { target }` as sync design 6.1; refused when no open suspension; a second tap is the same command; parity: the web's `suspension_ended_at` | "Return early" on each line | Emulator | Medium: a new command type is permanent in the log | S | A4 |
@@ -195,6 +195,8 @@ Sizes: S under 150 changed lines, M 150 to 400, L more. "Emulator" is the Androi
 8. **Native changes on Windows.** New native dependencies hit the long-path problem described in architecture.md; `expo-keep-awake` is small, but it needs a native build.
 
 ## 6. The next pull request
+
+**Done in #99.** Everything below was delivered as written: `npm run check` went from 106 to 114 tests, the shared-words floor from 36 to 40, and the emulator acceptance passed in Arabic and English (see #99). The next pull request is A2, the split of `MatchScreen.tsx` in batch A. The scope is kept here as the record of what A1 was.
 
 **Referee app: own goal on the match screen.** The rule (`match.ts:61-62`), its parity (`webParity.check.ts`) and its undo and timeline words exist. Nothing new is stored: `own_goal` is a command type of `v: 1` already.
 

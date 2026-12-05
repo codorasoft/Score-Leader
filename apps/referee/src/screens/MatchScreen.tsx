@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { AppState, BackHandler, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { goalAction, ownGoalAction } from '../domain/actions.ts'
 import { formatDuration, splitAddedTime } from '../domain/clock.ts'
 import { lastUndoable, type MatchEvent, type MatchState } from '../domain/match.ts'
 import type { MatchRecorder } from '../domain/recorder.ts'
@@ -21,6 +22,7 @@ type Step =
   | { kind: 'match' }
   | { kind: 'scorer'; moment: Moment }
   | { kind: 'assist'; moment: Moment; scorerId: string }
+  | { kind: 'ownGoal'; moment: Moment }
   | { kind: 'undo'; event: MatchEvent }
   | { kind: 'measurements' }
 
@@ -60,7 +62,7 @@ function OpenMatch({ setup, recorder, listening, savedCount }: {
   useEffect(() => {
     if (step.kind === 'match') return
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      setStep(step.kind === 'assist' ? { kind: 'scorer', moment: step.moment } : MATCH)
+      setStep(step.kind === 'assist' || step.kind === 'ownGoal' ? { kind: 'scorer', moment: step.moment } : MATCH)
       return true
     })
     return () => subscription.remove()
@@ -77,14 +79,21 @@ function OpenMatch({ setup, recorder, listening, savedCount }: {
   }
 
   const recordGoal = (moment: Moment, playerId: string, assistId?: string) => {
-    const teamId = state.lineup[playerId]
-    if (teamId) record({ type: 'goal', payload: { playerId, teamId, ...(assistId && { assistId }) } }, moment)
+    const action = goalAction(state, playerId, assistId)
+    if (action) record(action, moment)
+  }
+
+  const recordOwnGoal = (moment: Moment, playerId: string) => {
+    const action = ownGoalAction(state, playerId)
+    if (action) record(action, moment)
   }
 
   const started = state.clock.status !== 'stopped'
   const last = lastUndoable(state)
   const nameOf = (id: string) => setup.players.find((player) => player.id === id)?.name ?? '?'
   const saved = savedCount()
+  // Only when somebody is on the pitch to score it, as in the web app
+  const canOwnGoal = playing(setup).some((team) => setup.players.some((player) => state.lineup[player.id] === team.id))
 
   const alert = problem && <Text role="alert" style={styles.problem}>{t(problem)}</Text>
 
@@ -112,7 +121,21 @@ function OpenMatch({ setup, recorder, listening, savedCount }: {
         <Scroll key="scorer">
           <Title>{t('goal.whoScored')}</Title>
           <PlayerButtons setup={setup} state={state} onPick={(scorerId) => setStep({ kind: 'assist', moment: step.moment, scorerId })} />
+          {canOwnGoal && <Button label={t('goal.ownGoal')} onPress={() => setStep({ kind: 'ownGoal', moment: step.moment })} />}
           <Button label={t('common.cancel')} onPress={() => setStep(MATCH)} />
+        </Scroll>
+      )
+    case 'ownGoal':
+      return (
+        <Scroll key="ownGoal">
+          <Title>{t('goal.whoOwnGoal')}</Title>
+          <Text style={styles.hint}>{t('goal.ownGoalHint')}</Text>
+          {alert}
+          <PlayerButtons setup={setup} state={state} onPick={(playerId) => recordOwnGoal(step.moment, playerId)} />
+          <View style={styles.row}>
+            <Button style={styles.half} label={t('goal.notOwnGoal')} onPress={() => setStep({ kind: 'scorer', moment: step.moment })} />
+            <Button style={styles.half} label={t('common.cancel')} onPress={() => setStep(MATCH)} />
+          </View>
         </Scroll>
       )
     case 'assist':
