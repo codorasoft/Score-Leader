@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Referee demo",
+    "slug": "score-leader-referee",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0b1220",
+    "platforms": ["ios", "android"],
+    "ios": {
+      "bundleIdentifier": "com.example.refereedemo"
+    },
+    "android": {
+      "package": "com.example.refereedemo",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.VIBRATE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": ["expo-sqlite", "./plugins/releaseWithoutInternet.js"]
+  }
+}

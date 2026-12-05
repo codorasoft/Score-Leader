@@ -1,0 +1,56 @@
+name: Referee app
+
+on:
+  pull_request:
+    paths: ['apps/referee/**', '.github/workflows/referee.yml']
+  push:
+    branches: [main]
+    paths: ['apps/referee/**', '.github/workflows/referee.yml']
+
+# Read-only token; this workflow uses no secrets and publishes nothing
+permissions:
+  contents: read
+
+# A newer push to the same pull request replaces the run still going; runs on main are never cancelled
+concurrency:
+  group: referee-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Referee app
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/referee
+    env:
+      EXPO_NO_TELEMETRY: 1
+    steps:
+      # All of the repository: some tests compare the app with the web app's own rules and texts
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/referee/package-lock.json
+
+      # Only this folder's packages. The web app's are not there, so a missing one can't be found in the folder above.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck, lint and tests
+        run: npm run check
+
+      # It asks servers what is current, so it can find something without a change here: a warning only
+      - name: Check the Expo project
+        continue-on-error: true
+        run: npx --yes expo-doctor@1.21.9
+
+      - name: Bundle for Android and iOS
+        run: npx expo export --platform android --platform ios
