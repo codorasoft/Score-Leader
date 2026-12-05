@@ -1633,14 +1633,15 @@ RESET role;
 UPDATE public.matches SET team1_score = 2, team2_score = 1, timer_elapsed_seconds = 399 WHERE id = current_setting('test.match1')::uuid;
 SELECT pg_temp.expect_match('test.match1', '2-1 completed a1', 'the server''s own change of a finished match');
 SELECT pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000001');
+SELECT pg_temp.expect_count(
+  $sql$UPDATE public.matches SET team1_score = 0 WHERE id = current_setting('test.match1')::uuid$sql$, 1);
+SELECT pg_temp.expect_match('test.match1', '2-1 completed a1', 'an old score stays when a phone sends another one');
+-- The session page adds a goal: the timeline counts, as the page itself does today, and the result for it is saved
 INSERT INTO public.match_events (match_id, player_id, team_id, event_type) VALUES
   (current_setting('test.match1')::uuid, 'aaaaaaaa-0000-4000-8000-000000000004', 'aaaaaaaa-0000-4000-8000-0000000000a2', 'goal');
 UPDATE public.matches SET team1_score = 0, team2_score = 1, winner_team_id = 'aaaaaaaa-0000-4000-8000-0000000000a2'
  WHERE id = current_setting('test.match1')::uuid;
-SELECT pg_temp.expect_match('test.match1', '2-1 completed a1', 'an old score stays while its goals are missing on the timeline');
-INSERT INTO public.match_events (match_id, player_id, team_id, event_type)
-SELECT current_setting('test.match1')::uuid, 'aaaaaaaa-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-0000000000a1', 'goal' FROM generate_series(1, 3);
-SELECT pg_temp.expect_match('test.match1', '3-1 completed a1', 'once they are all there, the timeline counts again');
+SELECT pg_temp.expect_match('test.match1', '0-1 completed a2', 'a goal added to an old score counts the timeline');
 RESET role;
 
 -- Nobody else: another owner, a visitor
@@ -1653,7 +1654,7 @@ SELECT pg_temp.expect_error(
   $sql$INSERT INTO public.match_events (match_id, player_id, team_id, event_type) VALUES
     (current_setting('test.match2')::uuid, 'aaaaaaaa-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-0000000000a1', 'goal')$sql$,
   'row-level security');
-SELECT pg_temp.expect_error($sql$SELECT public.count_score(current_setting('test.match2')::uuid, '{}')$sql$, 'permission denied');
+SELECT pg_temp.expect_error($sql$SELECT public.take_turns_deleting()$sql$, 'permission denied');
 RESET role;
 SELECT pg_temp.act_as(NULL);
 SELECT pg_temp.expect_error(
@@ -1663,12 +1664,21 @@ SELECT pg_temp.expect_error(
 RESET role;
 SELECT pg_temp.expect_match('test.match2', '1-2 completed a3', 'others changed nothing');
 
--- The match is locked with the rights of whoever sends a goal. That only works while the rules of both
--- tables let the same people in.
+-- A goal locks and counts its match with the database's rights, once the rules of match_events have let
+-- it in. That is no more than the goal's sender may do with the match while both tables have the same rules.
 SELECT pg_temp.expect(
   (SELECT array_agg((policyname, cmd, roles, qual, with_check)::text ORDER BY policyname) FROM pg_policies WHERE schemaname = 'public' AND tablename = 'matches')
   = (SELECT array_agg((policyname, cmd, roles, qual, with_check)::text ORDER BY policyname) FROM pg_policies WHERE schemaname = 'public' AND tablename = 'match_events'),
   'matches and match_events have the same security rules');
+
+-- A SECURITY DEFINER function runs as its owner, whom the rules for apps let through. So none that an app
+-- can call or a trigger runs may write matches, except the count.
+SELECT pg_temp.expect(
+  (SELECT array_agg(proname::text ORDER BY proname) FROM pg_proc WHERE prosecdef AND pronamespace = 'public'::regnamespace
+     AND (prorettype = 'trigger'::regtype OR has_function_privilege('anon', oid, 'EXECUTE') OR has_function_privilege('authenticated', oid, 'EXECUTE'))
+     AND prosrc ~* '(update|insert\s+into|delete\s+from)\s+(public\.)?matches\M')
+  = ARRAY['score_follows_goals'],
+  'no function with more rights that an app can reach writes matches, except the count');
 
 -- Later tests go above this line.
 SELECT 'TENANCY TESTS PASSED' AS result;

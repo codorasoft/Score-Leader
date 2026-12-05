@@ -2,7 +2,7 @@
 // can hold a lock open, and phones that run the app's own outbox. Refuses any other server.
 import { execSync, spawn } from 'node:child_process'
 import { randomUUID as id } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -26,6 +26,8 @@ const status = JSON.parse(execSync(`supabase status -o json --workdir "${join(ro
 const api = new URL(status.API_URL)
 if (!['127.0.0.1', 'localhost'].includes(api.hostname) || api.port !== '57321') throw new Error(`Only for the local test stack, not ${api.origin}`)
 const DB = 'supabase_db_sl-score-it'
+const dbUrl = new URL(status.DB_URL)
+if (!['127.0.0.1', 'localhost'].includes(dbUrl.hostname) || dbUrl.port !== '57322') throw new Error(`Only for the local test stack, not ${dbUrl.host}`)
 
 export { id }
 export const range = (n) => [...Array(n).keys()]
@@ -47,7 +49,8 @@ export const ok = async (query) => {
 
 export class Session {
   constructor() {
-    this.psql = spawn('docker', ['exec', '-i', DB, 'psql', '-U', 'postgres', '-d', 'postgres', '-Atq', '-v', 'VERBOSITY=verbose'])
+    // Errors through the same pipe as the answers, so an error always arrives before the end marker
+    this.psql = spawn('docker', ['exec', '-i', DB, 'sh', '-c', 'psql -U postgres -d postgres -Atq -v VERBOSITY=verbose 2>&1'])
     this.text = ''
     this.psql.stdout.on('data', (d) => { this.text += d })
     this.psql.stderr.on('data', (d) => { this.text += d })
@@ -72,10 +75,37 @@ export async function sql(text) {
   if (/ERROR/.test(answer)) { await watch.run('ROLLBACK'); throw new Error(answer.slice(0, 600)) }
   return answer
 }
-// In one transaction, as the Supabase CLI applies a migration
-export const install = () => sql(`BEGIN; ${readFileSync(process.env.MIGRATION ?? MIGRATION, 'utf8')}; COMMIT`)
-export const takeBack = (anyway = false) => sql(anyway ? readFileSync(ROLLBACK, 'utf8').replace(/DROP (TRIGGER|FUNCTION)/g, 'DROP $1 IF EXISTS') : readFileSync(ROLLBACK, 'utf8'))
-export const isInstalled = async () => (await sql(`SELECT count(*) FROM pg_proc WHERE proname = 'count_score'`)) === '1'
+export const migrationText = () => readFileSync(process.env.MIGRATION ?? MIGRATION, 'utf8')
+// In one transaction, as the Supabase CLI applies a migration (I4 checks that with the CLI itself)
+export const install = () => sql(`BEGIN; ${migrationText()}; COMMIT`)
+export const takeBack = () => sql(readFileSync(ROLLBACK, 'utf8'))
+export const isInstalled = async () => (await sql(`SELECT count(*) FROM pg_proc WHERE proname = 'score_follows_goals'`)) === '1'
+// psql that stops at the first error, statement by statement, each in its own transaction
+export const psqlFile = (text) => {
+  try { return { status: 0, output: execSync(`docker exec -i ${DB} psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atq`, { input: text, stdio: ['pipe', 'pipe', 'pipe'] }).toString() } }
+  catch (error) { return { status: error.status, output: `${error.stdout}${error.stderr}` } }
+}
+
+// The Supabase CLI's own `db push`, as on the day it goes live, but to the local stack: a folder with the
+// migrations the stack has and the one under test
+export function pushFolder() {
+  const work = join(root, '.superpowers', 'score-push')
+  rmSync(work, { recursive: true, force: true })
+  mkdirSync(join(work, 'supabase'), { recursive: true })
+  const stack = join(root, '.superpowers', 'score-stack', 'supabase')
+  cpSync(join(stack, 'config.toml'), join(work, 'supabase', 'config.toml'))
+  cpSync(join(stack, 'migrations'), join(work, 'supabase', 'migrations'), { recursive: true })
+  cpSync(process.env.MIGRATION ?? MIGRATION, join(work, 'supabase', 'migrations', '20261205000001_score_from_events.sql'))
+  return work
+}
+export const push = (work) => new Promise((done) => {
+  // A shell, because the CLI is a .cmd file on Windows
+  const cli = spawn(`supabase db push --db-url "${dbUrl.href}" --workdir "${work}" --yes`, { shell: true })
+  let output = ''
+  cli.stdout.on('data', (d) => { output += d }); cli.stderr.on('data', (d) => { output += d })
+  cli.on('close', (status) => done({ status, output }))
+})
+export const history = () => sql(`SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version = '20261205000001'`).then(Number)
 // Every object, right and comment of the app's schema, as text
 export const schemaDump = () => execSync(`docker exec ${DB} pg_dump -U postgres -d postgres --schema-only -n public`, { maxBuffer: 2 ** 26 })
   .toString().replace(/^\\(un)?restrict .*$/gm, '')

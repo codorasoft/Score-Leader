@@ -10,15 +10,18 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  Session, admin, connection, deadlocks, eventsOf, finish, id, inOrder, install, isInstalled, matchRow, newAccount, newLeague, newMatch,
-  ok, outboxVersion, phone, pick, range, root, schemaDump, score, seedGoals, sessionPage, sleep, sql, sqlText, takeBack, test, visitor, waiting,
+  Session, admin, connection, deadlocks, eventsOf, finish, history, id, inOrder, install, isInstalled, matchRow, migrationText, newAccount, newLeague,
+  newMatch, ok, outboxVersion, phone, pick, psqlFile, push, pushFolder, range, root, schemaDump, score, seedGoals, sessionPage, sleep, sql, sqlText,
+  takeBack, test, visitor, waiting,
 } from './lib.mjs'
 
 const GOALS = ['goal', 'penalty_goal', 'own_goal']
-const goalsOf = (events, team) => events.filter((e) => e.team_id === team && GOALS.includes(e.event_type)).length
+// Counted in the database: the API gives at most 1000 rows, and a match of the long run R1 can have more
 async function scoreIsRight(matchId) {
-  const [m, events] = [await matchRow(matchId), await eventsOf(matchId)]
-  assert.deepEqual([m.team1_score, m.team2_score], [goalsOf(events, m.team1_id), goalsOf(events, m.team2_id)], 'the score is the goals on the timeline')
+  const m = await matchRow(matchId)
+  const goals = await sql(`SELECT count(*) FILTER (WHERE team_id = '${m.team1_id}') || '-' || count(*) FILTER (WHERE team_id = '${m.team2_id}')
+    FROM public.match_events WHERE match_id = '${matchId}' AND event_type IN ('goal', 'penalty_goal', 'own_goal')`)
+  assert.equal(`${m.team1_score}-${m.team2_score}`, goals, 'the score is the goals on the timeline')
   return m
 }
 const resultFits = (m) => (m.team1_score === m.team2_score ? m.is_draw : !m.is_draw && m.winner_team_id === (m.team1_score > m.team2_score ? m.team1_id : m.team2_id))
@@ -86,6 +89,14 @@ async function strangers() {
   return seen
 }
 
+// An old finished 5-3, typed in without its goals: the session page adds one goal for blue
+async function typedScoreCorrected() {
+  const l = await newLeague()
+  const m = await doneMatch(l, 5, 3, { match_number: 2 })
+  await sessionPage(l).addGoal(m, l.teams[1], l.players[2])
+  return result(await matchRow(m), l)
+}
+
 // What a visitor's live page hears of each action (the subscriptions of LiveSessionPage)
 async function messages() {
   const { l, a, green, p } = await twoPhones()
@@ -115,7 +126,7 @@ async function messages() {
 }
 
 console.log(`The phones run ${outboxVersion}\n`)
-if (await isInstalled()) await takeBack(true)
+if (await isInstalled()) await takeBack()
 
 const today = {}
 await test('A0 without the migration: what it is for, seen on this database', async () => {
@@ -125,7 +136,7 @@ await test('A0 without the migration: what it is for, seen on this database', as
   await a.finish(green)
   await b.start()
   assert.equal((await matchRow(l.match)).status, 'active')
-  Object.assign(today, { end: await goalAgainstEnd(), strangers: await strangers() })
+  Object.assign(today, { end: await goalAgainstEnd(), strangers: await strangers(), typed: await typedScoreCorrected() })
   return 'two goals of two phones count as one, and a late "start" opens a finished match again'
 })
 if (!process.env.ONLY || process.env.ONLY.split(',').includes('T1')) today.messages = await messages()
@@ -151,18 +162,23 @@ await test('I1 installing changes no row, and no rule, right or function that wa
   assert.equal(await content(), contentBefore)
   const after = new Set(schemaDump().split('\n'))
   assert.deepEqual(schemaBefore.split('\n').filter((line) => !after.has(line)), [])
-  const rights = await sql(`SELECT proname, prosecdef, has_function_privilege('anon', oid, 'EXECUTE'), has_function_privilege('authenticated', oid, 'EXECUTE') FROM pg_proc
-    WHERE pronamespace = 'public'::regnamespace AND proname IN ('is_goal', 'count_score', 'score_follows_goals', 'lock_match_of_goal', 'take_turns_deleting', 'score_is_counted', 'finished_match_stays_finished') ORDER BY 1`)
-  assert.equal(rights, ['count_score|f|f|f', 'finished_match_stays_finished|f|f|f', 'is_goal|f|t|t', 'lock_match_of_goal|f|f|f', 'score_follows_goals|t|f|f', 'score_is_counted|f|f|f', 'take_turns_deleting|f|f|f'].join('\n'))
+  const rights = await sql(`SELECT proname, prosecdef, has_function_privilege('anon', oid, 'EXECUTE'), has_function_privilege('authenticated', oid, 'EXECUTE'),
+    has_function_privilege('service_role', oid, 'EXECUTE') FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+    AND proname IN ('is_goal', 'count_score', 'score_follows_goals', 'lock_match_of_goal', 'take_turns_deleting', 'score_is_counted', 'finished_match_stays_finished') ORDER BY 1`)
+  assert.equal(rights, ['finished_match_stays_finished|f|f|f|f', 'is_goal|f|t|t|t', 'score_follows_goals|t|f|f|f', 'score_is_counted|f|f|f|f', 'take_turns_deleting|f|f|f|f'].join('\n'))
 })
-await test('I2 installing stops with nothing changed while a write is in progress, and a second time', async () => {
-  await takeBack(true)
+// A write in progress on a match while `during` runs, given up after 5 s at the latest
+async function writing(during) {
   const busy = new Session()
   await busy.run(`BEGIN; UPDATE public.matches SET queue = queue WHERE id = '${typed}'`)
+  const timer = setTimeout(() => busy.psql.stdin.write('ROLLBACK;\n'), 5000)
+  try { return await during() } finally { clearTimeout(timer); await busy.run('ROLLBACK'); busy.close() }
+}
+await test('I2 installing stops with nothing changed while a write is in progress, and a second time', async () => {
+  await takeBack()
   const start = Date.now()
-  await assert.rejects(install, /lock timeout/)
+  await writing(() => assert.rejects(install, /lock timeout/))
   const waited = Date.now() - start
-  await busy.run('ROLLBACK'); busy.close()
   assert.equal(await isInstalled(), false)
   assert.equal(schemaDump(), schemaBefore)
   const free = Date.now()
@@ -172,6 +188,42 @@ await test('I2 installing stops with nothing changed while a write is in progres
   await assert.rejects(install, /already exists/)
   assert.equal(schemaDump(), installed)
   return `gave up after ${waited} ms; otherwise it takes ${took} ms`
+})
+await test('I4 supabase db push itself: one transaction, so it gives up with nothing changed while a write is in progress, and applies everything when free', async () => {
+  const viaPsql = schemaDump()
+  await takeBack()
+  await sql(`DELETE FROM supabase_migrations.schema_migrations WHERE version = '20261205000001'`)
+  const folder = pushFolder()
+  const start = Date.now()
+  const busy = await writing(() => push(folder))
+  const waited = Date.now() - start
+  assert.notEqual(busy.status, 0, busy.output)
+  assert.match(busy.output, /lock timeout/)
+  assert.deepEqual([await isInstalled(), await history()], [false, 0])
+  assert.equal(schemaDump(), schemaBefore)
+  let owners
+  try {
+    const free = await push(folder)
+    assert.equal(free.status, 0, free.output)
+    assert.equal(await history(), 1)
+    assert.equal(schemaDump(), viaPsql, 'the same as installed with psql')
+    owners = await sql(`SELECT DISTINCT proowner::regrole FROM pg_proc WHERE proname IN ('is_goal', 'score_follows_goals')`)
+  } finally {
+    await takeBack()
+    await sql(`DELETE FROM supabase_migrations.schema_migrations WHERE version = '20261205000001'`)
+    await install()
+  }
+  return `${/ERROR: [^(]*lock timeout \(SQLSTATE \w+\)/.exec(busy.output)?.[0]}, after ${waited} ms; applied when free; functions owned by ${owners}`
+})
+await test('I5 run statement by statement instead of as one transaction, it stops before it changes anything', async () => {
+  await takeBack()
+  const answer = psqlFile(migrationText())
+  assert.notEqual(answer.status, 0)
+  assert.match(answer.output, /one transaction/)
+  assert.equal(await isInstalled(), false)
+  assert.equal(schemaDump(), schemaBefore)
+  await install()
+  return /ERROR.*/.exec(answer.output)?.[0]
 })
 await test('I3 phones go on recording while it is installed, taken back and installed again', async () => {
   const before = await deadlocks()
@@ -201,9 +253,13 @@ await test('I3 phones go on recording while it is installed, taken back and inst
   const m = await scoreIsRight(t.l.match)
   return `${t.a.sent.length + t.b.sent.length} requests, none refused, ${m.team1_score}-${m.team2_score}; 20 changes of the database, the longest ${Math.max(...took)} ms, ${again} run again after a lock timeout`
 })
-await test('Q1 the database rules tests of the repo (supabase/tests/tenancy.test.sql)', async () => {
-  const answer = await sqlText(`BEGIN; ${readFileSync(join(root, 'supabase/tests/tenancy.test.sql'), 'utf8')}; ROLLBACK`)
+await test('Q1 the database rules tests of the repo (supabase/tests/tenancy.test.sql), in one transaction with the migration, as rehearse.sh runs them', async () => {
+  await takeBack()
+  const answer = await sqlText(`BEGIN; ${migrationText()}; ${readFileSync(join(root, 'supabase/tests/tenancy.test.sql'), 'utf8')};
+    SELECT 'held ' || round(extract(epoch FROM clock_timestamp() - now()) * 1000) || ' ms'; ROLLBACK`)
+  await install()
   assert.match(answer, /TENANCY TESTS PASSED/, /ERROR.*/.exec(answer)?.[0])
+  return `the two tables were held for ${/held (\d+) ms/.exec(answer)?.[1]} ms`
 })
 
 await test('T1 what a visitor\'s live page hears', async () => {
@@ -411,33 +467,51 @@ await test('F5 six phones record goals and take them back while two others end t
 
 // ===== Old matches whose score isn't their goals
 
-await test('L1 a score that was typed in without its goals stays until the timeline has them all', async () => {
+const is = async (l, m, text) => { const row = await matchRow(m); assert.equal(result(row, l), text); assert.ok(resultFits(row)) }
+await test('L1 an old score typed in without its goals: cards, other columns and a phone\'s old number leave it; a goal added on the session page counts the timeline, as today', async () => {
   const db = connection(old.owner)
   const page = sessionPage(old)
-  const [green, blue] = old.teams
-  const is = async (m, text) => { const row = await matchRow(m); assert.equal(result(row, old), text); assert.ok(resultFits(row)) }
   // A card, its undo, a change of other columns in every event there is
   const card = goalRow(old, typed, 0, { event_type: 'yellow_card' })
   await ok(db.from('match_events').insert(card)); await ok(db.from('match_events').delete().eq('id', card.id))
   await sql('UPDATE public.match_events SET period = 1, minute = 4, team_id = team_id')
   await oldScoresStay()
-  // A goal is added again by hand, and taken away again
-  const first = await page.addGoal(typed, blue, old.players[2])
-  await is(typed, '5-3, winner green')
-  await page.removeGoal(typed, first.id)
-  await is(typed, '5-3, winner green')
   // A phone that was away sends an old score
   await ok(db.from('matches').update({ team1_score: 1 }).eq('id', typed))
-  await is(typed, '5-3, winner green')
-  // Even more goals for blue than it had: the timeline still lacks green's, so nothing is decided anew
-  for (const _ of range(6)) await page.addGoal(typed, blue, old.players[2])
-  await is(typed, '5-3, winner green')
-  for (const i of range(5)) { await page.addGoal(typed, green, old.players[0]); await is(typed, i < 4 ? '5-3, winner green' : '5-6, winner blue') }
+  await is(old, typed, '5-3, winner green')
+  // The session page adds a goal: the timeline counts, with the result the page works out from it
+  await page.addGoal(typed, old.teams[1], old.players[2])
+  const now = result(await matchRow(typed), old)
+  if (today.typed) assert.equal(now, today.typed, 'the same as without the migration')
+  await is(old, typed, '0-1, winner blue')
   await scoreIsRight(typed)
-  // From here on it is a match like any other
-  await page.removeGoal(typed, (await eventsOf(typed)).find((e) => e.team_id === blue).id)
-  await scoreIsRight(typed)
-  await is(partly, '2-4, winner blue')
+  await is(old, partly, '2-4, winner blue')
+  return `${now}${today.typed ? ` (without the migration: ${today.typed})` : ''}`
+})
+await test('L5 a match whose score is not its goals is counted when it ends, also without another goal', async () => {
+  const l = await newLeague()
+  await seedGoals(l, l.match, [l.teams[0]])
+  await ok(admin.from('matches').update({ team1_score: 3, team2_score: 2 }).eq('id', l.match))
+  const a = phone(l)
+  await a.look()
+  assert.equal((await a.finish(l.teams[0])).error, null)
+  await scoreIsRight(l.match)
+  await is(l, l.match, '1-0, winner green')
+})
+await test('L6 an old finished 5-3 whose timeline has a wrong goal for green and lacks one for blue becomes 4-3 in either order', async () => {
+  const seen = []
+  for (const order of ['remove first', 'add first']) {
+    const l = await newLeague()
+    const [green, blue] = l.teams
+    const m = await doneMatch(l, 5, 3, { match_number: 2 })
+    const [wrong] = await seedGoals(l, m, [green, green, green, green, green, blue, blue])
+    const page = sessionPage(l)
+    const steps = [() => page.removeGoal(m, wrong.id), () => page.addGoal(m, blue, l.players[2])]
+    for (const step of order === 'remove first' ? steps : steps.reverse()) await step()
+    await scoreIsRight(m)
+    seen.push(result(await matchRow(m), l))
+  }
+  assert.deepEqual(seen, ['4-3, winner green', '4-3, winner green'])
 })
 await test('L2 a finished match with more goals on the timeline than in its score is put right with the next correction', async () => {
   const page = sessionPage(old)
@@ -459,30 +533,32 @@ await test('L3 an old match that was never ended counts from its goals, as the m
   await ok(a.db.from('matches').update({ team2_score: 0 }).eq('id', l.match))
   assert.equal(await score(l.match), '1-1')
 })
-await test('L4 a backup put back row by row keeps old scores and right ones', async () => {
+await test('L4 a backup put back row by row through the API: right scores stay as they were, an old score comes back as its goals', async () => {
   const l = await newLeague()
   const [odd, right] = [await doneMatch(l, 2, 4, { match_number: 2 }), await doneMatch(l, 2, 1, { match_number: 3 })]
   await seedGoals(l, odd, [l.teams[0]]); await seedGoals(l, right, [l.teams[0], l.teams[1], l.teams[0]])
+  const rows = {}
   for (const m of [odd, right]) {
     const [row, events] = [await matchRow(m), await eventsOf(m)]
+    rows[m] = row
     await ok(admin.from('matches').delete().eq('id', m))
     await ok(admin.from('matches').insert(row))
     for (const e of events) await ok(admin.from('match_events').insert(e))
-    assert.deepEqual(await matchRow(m), row)
   }
+  assert.deepEqual(await matchRow(right), rows[right])
+  assert.equal(await score(odd), '1-0')
 })
 
 // ===== Deleting, and locks in general
 
 await test('D1 a goal is taken back or moved while its match is deleted: both are done, and neither waits for the other for good', async () => {
   const before = await deadlocks()
-  for (const what of ['match', 'session', 'league', 'match, goal moved']) {
+  for (const what of ['match', 'session', 'match, goal moved']) {
     const l = await newLeague()
     const [goal] = await seedGoals(l, l.match, [l.teams[0]])
-    const remove = {
-      session: () => connection(l.owner).from('matches').delete().eq('session_id', l.session), // HistoryPage
-      league: () => admin.from('leagues').delete().eq('id', l.league), // the function delete-league
-    }[what] ?? (() => connection(l.owner).from('matches').delete().eq('id', l.match))
+    const remove = what === 'session'
+      ? () => connection(l.owner).from('matches').delete().eq('session_id', l.session) // HistoryPage
+      : () => connection(l.owner).from('matches').delete().eq('id', l.match)
     const goals = connection(l.owner).from('match_events')
     const answers = await inOrder(l.match, [() => sent(remove()), () => sent((what.endsWith('moved') ? goals.update({ team_id: l.teams[1] }) : goals.delete()).eq('id', goal.id))])
     assert.deepEqual(answers.map((x) => [x.status, x.error?.code]), [[204, undefined], [204, undefined]], what)
@@ -535,6 +611,48 @@ await test('D3 a card, the clock and other matches don\'t wait for an undo that 
   assert.equal(await score(other.match), '0-0')
   return `four requests beside it: ${took} ms`
 })
+await test('D4 a server task without an account (a repair, a rehearsal) that took a goal back and is still open holds up no other league', async () => {
+  const [l, other] = [await newLeague(), await newLeague()]
+  const [goal] = await seedGoals(l, l.match, [l.teams[0]])
+  const [theirs, moved] = await seedGoals(other, other.match, [other.teams[0], other.teams[1]])
+  const second = await newMatch(other, { match_number: 2 })
+  const busy = new Session()
+  await busy.run(`BEGIN; DELETE FROM public.match_events WHERE id = '${goal.id}'`)
+  const start = Date.now()
+  const db = connection(other.owner)
+  const answers = await Promise.race([
+    Promise.all([
+      sent(db.from('match_events').delete().eq('id', theirs.id)),
+      sent(db.from('match_events').update({ team_id: other.teams[0] }).eq('id', moved.id)),
+      sent(db.from('matches').delete().eq('id', second)),
+    ]),
+    sleep(3000).then(() => null),
+  ])
+  const took = Date.now() - start
+  await busy.run('ROLLBACK'); busy.close()
+  assert.ok(answers, `the other league waited: ${took} ms`)
+  assert.deepEqual(answers.map((x) => x.error), [null, null, null])
+  assert.equal(await score(other.match), '1-0')
+  return `three requests of another league beside it: ${took} ms`
+})
+await test('D5 a league deleted by the server while its owner takes a goal back: both are done; at worst Postgres ends one of them (40P01) and it is sent again', async () => {
+  const seen = []
+  for (const _ of range(3)) {
+    const l = await newLeague()
+    const [goal] = await seedGoals(l, l.match, [l.teams[0]])
+    const deleteLeague = () => sent(admin.from('leagues').delete().eq('id', l.league)) // the function delete-league
+    const undo = () => sent(connection(l.owner).from('match_events').delete().eq('id', goal.id))
+    const answers = await inOrder(l.match, [deleteLeague, undo])
+    const codes = answers.map((x) => `${x.status}${x.error ? ` ${x.error.code}` : ''}`)
+    // 500 is what both outboxes send again later
+    assert.ok(codes.every((c) => c === '204' || c === '500 40P01'), codes.join(' '))
+    if (codes[0] !== '204') assert.equal((await deleteLeague()).status, 204)
+    if (codes[1] !== '204') assert.equal((await undo()).status, 204)
+    assert.deepEqual(await ok(admin.from('match_events').select('id').eq('league_id', l.league)), [])
+    seen.push(codes.join(' and '))
+  }
+  return seen.join('; ')
+})
 
 await test('R1 a long mixed run: every score is its goals afterwards', async () => {
   const seconds = Number(process.env.SECONDS ?? 30)
@@ -580,12 +698,13 @@ await test('R1 a long mixed run: every score is its goals afterwards', async () 
   }))
   let total = 0
   for (const { m } of matches) { const row = await scoreIsRight(m); total += row.team1_score + row.team2_score }
+  const most = await sql(`SELECT max(n) FROM (SELECT count(*) AS n FROM public.match_events WHERE match_id IN (${matches.map(({ m }) => `'${m}'`).join(', ')}) GROUP BY match_id) x`)
   // A clock change after the end; the assist of a goal that another phone took back, or the other way round
   assert.deepEqual(Object.keys(codes).filter((c) => !['400 P0001', '409 23503'].includes(c)), [])
   assert.equal(await deadlocks(), before)
   times.sort((x, y) => x - y)
   const at = (q) => Math.round(times[Math.floor((times.length - 1) * q)])
-  return `${times.length} requests in ${seconds} s on 12 connections; ${total} goals counted in ${matches.length} matches, ${ended.size} of them ended on the way
+  return `${times.length} requests in ${seconds} s on 12 connections; ${total} goals counted in ${matches.length} matches, ${ended.size} of them ended on the way; up to ${most} events in one match
 answers other than "saved": ${JSON.stringify(codes)}; deadlocks: 0
 milliseconds: half within ${at(0.5)}, 95 of 100 within ${at(0.95)}, 99 of 100 within ${at(0.99)}, the longest ${at(1)}`
 })
@@ -599,7 +718,7 @@ await test('X1 visitors, other owners, the superadmin and a disabled owner get e
   const [l, other] = [await newLeague(), await newLeague()]
   const [goal] = await seedGoals(l, l.match, [l.teams[0]])
   const busy = new Session()
-  await busy.run(`BEGIN; SELECT pg_advisory_xact_lock(hashtextextended('score_from_events', 0)); SELECT 1 FROM public.matches WHERE id = '${l.match}' FOR UPDATE`)
+  await busy.run(`BEGIN; SELECT pg_advisory_xact_lock(hashtextextended('score_from_events ${l.owner.user}', 0)); SELECT 1 FROM public.matches WHERE id = '${l.match}' FOR UPDATE`)
   const start = Date.now()
   for (const query of [
     visitor().from('match_events').insert(goalRow(l, l.match)), visitor().from('match_events').delete().eq('id', goal.id), visitor().from('matches').delete().eq('id', l.match),
@@ -608,14 +727,47 @@ await test('X1 visitors, other owners, the superadmin and a disabled owner get e
   const took = Date.now() - start
   await busy.run('ROLLBACK'); busy.close()
   assert.ok(took < 2000, `they waited: ${took} ms`)
-  for (const [name, args] of [['count_score', { p_match_id: l.match, p_gone: [] }], ['score_follows_goals', {}], ['take_turns_deleting', {}]]) {
+  for (const [name, args] of [['score_follows_goals', {}], ['take_turns_deleting', {}], ['score_is_counted', {}]]) {
     const { error } = await l.owner.db.rpc(name, args)
     assert.ok(['42501', 'PGRST202'].includes(error?.code), `${name}: ${error?.code}`)
   }
   return `${Object.keys(seen).length} kinds of account, ${seen.visitor.length} requests each; four more beside a locked match: ${took} ms`
 })
-await test('C1 the census finds every kind of disagreement, shows no names, and can\'t write', async () => {
-  const file = readFileSync(join(import.meta.dirname, 'census.sql'), 'utf8').replaceAll('\r\n', '\n')
+await test('X2 only the database\'s own work, migrations and the service login may change a finished match: any other role is held to the rules, and no function an app can reach writes matches with more rights', async () => {
+  const l = await newLeague()
+  const done = await doneMatch(l, 1, 0, { match_number: 2 })
+  await seedGoals(l, done, [l.teams[0]])
+  // A role that is neither a visitor nor a login, as a later API role could be
+  await sql('DROP ROLE IF EXISTS score_probe; CREATE ROLE score_probe NOLOGIN IN ROLE authenticated; GRANT score_probe TO postgres')
+  const as = (statement) => sqlText(`BEGIN; SET LOCAL ROLE score_probe; SELECT set_config('request.jwt.claims', '{"sub":"${l.owner.user}"}', true);
+    ${statement}; ROLLBACK`)
+  try {
+    assert.match(await as(`UPDATE public.matches SET status = 'active', timer_status = 'running' WHERE id = '${done}'`), /This match is over/)
+    assert.match(await as(`UPDATE public.matches SET team1_score = 4 WHERE id = '${done}' RETURNING 'score ' || team1_score || '-' || team2_score`), /^score 1-0$/m)
+  } finally { await sql('DROP ROLE score_probe') }
+  // A SECURITY DEFINER function runs as its owner, who may change anything: none that an app can call or a
+  // trigger runs may write matches, except the count
+  const writers = await sql(`SELECT string_agg(proname, ',' ORDER BY proname) FROM pg_proc WHERE prosecdef AND pronamespace = 'public'::regnamespace
+    AND (prorettype = 'trigger'::regtype OR has_function_privilege('anon', oid, 'EXECUTE') OR has_function_privilege('authenticated', oid, 'EXECUTE'))
+    AND prosrc ~* '(update|insert\\s+into|delete\\s+from)\\s+(public\\.)?matches\\M'`)
+  assert.equal(writers, 'score_follows_goals')
+})
+await test('C1 the census is one plain SELECT that finds every kind of disagreement, shows no names or ids, and writes nothing', async () => {
+  const read = (name) => readFileSync(join(import.meta.dirname, name), 'utf8').replaceAll('\r\n', '\n')
+  const [file, idsFile] = [read('census.sql'), read('census-ids.sql')]
+  const plans = []
+  for (const text of [file, idsFile]) {
+    const code = text.replace(/--[^\n]*/g, '').trim()
+    // One statement, so the SQL Editor shows its result: no transaction, no setting, no function of the app
+    assert.match(code, /^(WITH|SELECT)\s/)
+    assert.equal(code.replace(/;$/, '').includes(';'), false, 'one statement')
+    assert.doesNotMatch(code, /\b(BEGIN|COMMIT|ROLLBACK|SET|INSERT|UPDATE|DELETE|MERGE|CREATE|ALTER|DROP|GRANT|TRUNCATE|SHARE)\b/i)
+    assert.doesNotMatch(code, /public\.\w+\s*\(/)
+    // Postgres plans it as reading only: nothing that writes or locks rows
+    const plan = await sql(`EXPLAIN (FORMAT JSON) ${code.replace(/;$/, '')}`)
+    assert.doesNotMatch(plan, /ModifyTable|LockRows/)
+    plans.push(JSON.parse(plan)[0].Plan['Node Type'])
+  }
   const rows = async () => Object.fromEntries((await sql(file)).split('\n').map((line) => { const c = line.split('|'); return [c.slice(0, 3).join('|'), Number(c[3])] }))
   const before = await rows()
   const l = await newLeague()
@@ -630,6 +782,7 @@ await test('C1 the census finds every kind of disagreement, shows no names, and 
   await seed(7, 1, 1, [green, blue], { is_draw: false })
   await seed(7, 1, 0, [green, yellow]) // the same number again, and a goal of a team that isn't playing
   await seed(8, 1, 0, [green]) // nothing wrong
+  const contentNow = await content()
   const after = await rows()
   const grown = Object.fromEntries(Object.entries(after).filter(([k, n]) => n !== (before[k] ?? 0)).map(([k, n]) => [k, n - (before[k] ?? 0)]))
   assert.deepEqual(grown, {
@@ -647,27 +800,28 @@ await test('C1 the census finds every kind of disagreement, shows no names, and 
     '5 goals for a team that is not playing the match|total|': 1,
   })
   const text = await sql(file)
-  for (const secret of ['Test', 'test.invalid', l.league, l.match, l.session]) assert.ok(!text.includes(secret))
-  // The database refuses whatever is put between its first and its last line and writes
-  const contentNow = await content()
-  for (const write of ['UPDATE public.matches SET team1_score = 0', 'DELETE FROM public.match_events', 'CREATE TABLE public.x (a int)']) {
-    assert.match(await sqlText(file.replace('\nWITH m AS', `\n${write};\nWITH m AS`)), /25006.*read-only transaction/)
-    await sqlText('ROLLBACK')
-  }
-  // The second part gives ids, and is a comment until somebody asks for it
-  const ids = await sql(/\/\* PART 2[^\n]*\n([\s\S]*)\*\//.exec(file)[1])
+  for (const secret of ['Test', 'test.invalid', l.league, l.match, l.session, l.owner.user]) assert.ok(!text.includes(secret))
+  // The part with ids is a file of its own
+  const ids = await sql(idsFile)
   assert.ok(ids.includes(l.session) && !ids.includes('Test'))
   assert.equal(await content(), contentNow)
-  return `${Object.keys(after).length} lines of answer`
+  return `${Object.keys(after).length} lines of answer; plans start with ${plans.join(' and ')}, nothing that writes or locks`
 })
 
+await test('Z0 the rollback waits for nobody longer than 0.8 s, also for a page that is reading, and then changes nothing', async () => {
+  const reader = new Session()
+  await reader.run('BEGIN; SELECT count(*) FROM public.matches')
+  try { await assert.rejects(takeBack, /lock timeout/) } finally { await reader.run('ROLLBACK'); reader.close() }
+  assert.equal(await isInstalled(), true)
+})
 const contentWith = await content()
 await takeBack()
-await test('Z1 the rollback leaves the schema as it was before and every row as it is, and a second one stops', async () => {
+await test('Z1 the rollback leaves the schema as it was before and every row as it is; a second one changes nothing', async () => {
   assert.equal(schemaDump(), schemaBefore)
   assert.equal(await content(), contentWith)
-  await assert.rejects(() => takeBack(), /does not exist/)
+  await takeBack()
   assert.equal(schemaDump(), schemaBefore)
+  assert.equal(await content(), contentWith)
   return `${schemaBefore.split('\n').length} lines of schema compared`
 })
 finish()
