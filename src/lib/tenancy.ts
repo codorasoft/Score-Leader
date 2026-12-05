@@ -30,6 +30,8 @@ export interface LeagueInfo {
   logo_url: string | null
   features: FeatureKey[]
   is_available: boolean
+  // Only on the admin pages: the directory doesn't tell visitors whose a league is
+  owner_id?: string
 }
 
 // Throws when the request fails; null means the account has no profile row.

@@ -8,6 +8,9 @@ import TodayReminder from '../components/TodayReminder'
 import { useAdminPath, useFeature, useLeague, usePublicPath } from '../contexts/LeagueContext'
 import { useMyLeagues } from '../contexts/MyLeaguesContext'
 import { keepPushRight } from '../lib/push'
+import { hasRefused, savedChanges } from '../lib/savedChanges'
+import type { Outbox } from '../lib/outbox'
+import { RefusedChanges } from '../components/SyncStatus'
 
 const icon = (d: string) => (
   <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -82,6 +85,15 @@ export default function AdminLayout() {
   useEffect(() => {
     if (schedule) keepPushRight(i18n.language)
   }, [schedule, i18n.language])
+
+  // Changes that waited for their account to sign in again go out from any page, not only from a
+  // match, and what the server refused is shown on any page (the match screen does so itself).
+  // Without any, the outbox is left for the match screen to load.
+  const [outbox, setOutbox] = useState<Outbox | null>(null)
+  useEffect(() => {
+    if (savedChanges().length === 0 && !hasRefused(league.owner_id)) return
+    import('../lib/pitchOutbox').then((m) => setOutbox(m.outbox)).catch(() => {})
+  }, [location.pathname, league.owner_id])
   const owned = leagues.find(l => l.id === league.id)
 
   type Tab = ReturnType<typeof activeTab>
@@ -143,6 +155,7 @@ export default function AdminLayout() {
       </header>
 
       <main className="page-enter flex-1 px-4 pt-6 pb-6 max-w-2xl mx-auto w-full">
+        {outbox && !inMatch && <RefusedChanges outbox={outbox} owner={league.owner_id} />}
         <Outlet />
       </main>
 

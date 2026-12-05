@@ -1,7 +1,7 @@
 import type { OutboxOp } from './outbox'
 import type { Match, MatchEvent, TeamPlayer } from './types'
 
-interface TrackerState {
+export interface TrackerState {
   match: Match
   events: MatchEvent[]
   teamPlayers: TeamPlayer[]

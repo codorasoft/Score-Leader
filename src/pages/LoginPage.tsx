@@ -3,6 +3,7 @@ import { useNavigate, Navigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../hooks/useAuth'
 import { serverErrorKey } from '../lib/errorText'
+import { savedChanges } from '../lib/savedChanges'
 import { LanguageToggle } from '../components/LanguageToggle'
 
 export default function LoginPage() {
@@ -82,6 +83,7 @@ export default function LoginPage() {
             {submitting ? t('login.signingIn') : t('login.signIn')}
           </button>
         </form>
+        {savedChanges().some((op) => op.owner) && <p className="mt-4 text-center text-xs text-gray-400">{t('offline.held')}</p>}
       </div>
     </div>
   )
