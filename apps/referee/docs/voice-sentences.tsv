@@ -1,5 +1,7 @@
 # Sentences for the recognition tests (voice-experiments.md, part 2). All names are invented.
 # The players: name, team, playing now. ليث، سامي and the others are said as written here.
+# أسامة has the letters that people and recognisers write in several ways (أ/ا, ة/ه). Ahmad Saleh is kept in Latin letters, as
+# some leagues enter names, and is said in Arabic (أحمد، صالح): the rules on the phone can't match the two scripts.
 #player	ليث	green	yes
 #player	خالد	green	yes
 #player	محمد العجل	green	yes
@@ -12,6 +14,8 @@
 #player	أبو علي	blue	yes
 #player	فارس	yellow	no
 #player	وليد	yellow	no
+#player	أسامة	green	yes
+#player	Ahmad Saleh	blue	yes
 id	kind	dialect	say	expected
 goal-1	goal	levantine	هدف ليث	goal ليث
 goal-2	goal	levantine	جول لليث	goal ليث
@@ -71,6 +75,13 @@ ask-1	ask	levantine	هدف محمد	ask goal
 ask-2	ask	levantine	صفرا الحسن	ask yellow_card
 ask-3	ask	levantine	هدف ليث ولا خالد	ask goal
 ask-4	ask	levantine	هدف للأزرق	ask goal
+name-1	name	levantine	صفرا لأسامة	yellow_card أسامة
+name-2	name	levantine	هدف أسامة من سامي	goal أسامة + سامي
+name-3	name	mixed	goal Ahmad	goal Ahmad Saleh
+name-4	name	levantine	هدف أحمد	goal Ahmad Saleh
+name-5	name	levantine	كرت أصفر لصالح	yellow_card Ahmad Saleh
+name-6	name	levantine	هدف حمودة	ask goal
+name-7	name	mixed	هدف Laith من خالد	goal ليث + خالد
 nothing-1	nothing	levantine	يلا شباب ارجعوا	none
 nothing-2	nothing	levantine	باص باص يا ليث	none
 nothing-3	nothing	levantine	برافو خالد	none

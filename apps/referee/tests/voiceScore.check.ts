@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
-import { judge, normalWords, parseTrials, score, scoreReport, wordErrors } from '../scripts/voiceScore.ts'
+import {
+  commandText, judge, namesHeard, normalWords, parsePlayers, parseTrials, score, scoreReport, wordErrors, type ListedPlayer,
+} from '../scripts/voiceScore.ts'
 
 // The web app's own files, loaded as they are and not type-checked with this project's settings
 const web = (file: string): Promise<unknown> => import(new URL(`../../../supabase/functions/_shared/${file}`, import.meta.url).href)
-interface WebPlayer { id: string; name: string; team: string; playing: boolean }
 const { words } = await web('voiceNames.ts') as { words: (text: string) => string[] }
 const { VOICE_ACTIONS } = await web('voiceCommand.ts') as { VOICE_ACTIONS: readonly string[] }
 const { understandLocally } = await web('voiceLocal.ts') as {
-  understandLocally: (text: string, players: WebPlayer[]) => { action: string; playerId: string | null; otherId: string | null } | null
+  understandLocally: (text: string, players: ListedPlayer[]) => { action: string; playerId: string | null; otherId: string | null } | null
 }
 
 const file = readFileSync(new URL('../docs/voice-sentences.tsv', import.meta.url), 'utf8')
 const table = file.split(/\r?\n/).map((line) => line.split('\t'))
-const players: WebPlayer[] = table.filter(([mark]) => mark === '#player')
-  .map(([, name = '', team = '', playing]) => ({ id: name, name, team, playing: playing === 'yes' }))
+const players = parsePlayers(file)
 const sentences = table.filter((cells) => cells.length === 5 && cells[0] !== 'id')
   .map(([id = '', , , say = '', expected = '']) => ({ id, say, expected }))
 
@@ -67,9 +67,42 @@ describe('scoring', () => {
     const { trials, notRun } = parseTrials(results)
     assert.equal(notRun, 1)
     assert.deepEqual(score(trials), {
-      trials: 3, wordErrorRate: 2 / 6, verdicts: { right: 1, asked: 0, missed: 1, wrong: 1 }, falseAlarms: 1, medianMs: 900, p90Ms: 1200,
+      trials: 3, wordErrorRate: 2 / 6, names: null, verdicts: { right: 1, asked: 0, missed: 1, wrong: 1 }, falseAlarms: 1, medianMs: 900, p90Ms: 1200,
     })
-    assert.deepEqual(score([]), { trials: 0, wordErrorRate: null, verdicts: null, falseAlarms: 0, medianMs: null, p90Ms: null })
+    assert.deepEqual(score([]), { trials: 0, wordErrorRate: null, names: null, verdicts: null, falseAlarms: 0, medianMs: null, p90Ms: null })
+  })
+
+  it('counts the names that were written as the list spells them, with a word joined in front or without «ال»', () => {
+    const listed = parsePlayers('#player\tليث\tgreen\tyes\n#player\tمحمد العجل\tgreen\tyes\n#player\tأسامة\tblue\tyes\n#player\tAhmad Saleh\tblue\tyes')
+    assert.deepEqual(listed[3], { id: 'Ahmad Saleh', name: 'Ahmad Saleh', team: 'blue', playing: true })
+    const trial = (say: string, heard: string | null) => ({ labels: {}, say, expected: 'x', heard, got: null, ms: null })
+    assert.deepEqual(namesHeard([
+      trial('هدف ليث', 'هدف ليس'),
+      trial('قطع كرة للعجل', 'قطع كره العجل'),
+      trial('صفرا لأسامة', 'صفرا لاسامه'),
+      trial('هدف أحمد', 'هدف احمد'),
+      trial('هدف ليث من خالد', null),
+    ], listed), { said: 3, heard: 2 })
+    assert.equal(namesHeard([trial('وقّف', 'وقف')], listed), null)
+    assert.match(scoreReport(['#player\tليث\tgreen\tyes', 'say\texpected\theard', 'هدف ليث\tgoal ليث\tهدف ليس'].join('\n'), []),
+      /names written as in the list: 0 of 1 \(0\.0%\)/)
+  })
+
+  it('can let the web app’s rules make the commands out of what was heard', () => {
+    const heard = [
+      '#player\tليث\tgreen\tyes', '#player\tخالد\tgreen\tyes', '#player\tيوسف\tblue\tyes',
+      'say\texpected\theard\tgot',
+      'هدف ليث\tgoal ليث\tهدف ليث\tignored',
+      'هدف ليث من خالد\tgoal ليث + خالد\tهدف ليس من خالد\t',
+      'وقّف\tpause\t-\t',
+      'تراجع\tundo\t\t',
+    ].join('\r\n')
+    const rules = (text: string) => commandText(understandLocally(text, parsePlayers(heard)))
+    const { trials, notRun } = parseTrials(heard, rules)
+    assert.equal(notRun, 1)
+    assert.deepEqual(trials.map(({ got }) => got), ['goal ليث', 'none', 'none'])
+    assert.match(scoreReport(heard, [], rules), /WRONG {3}0 of 3/)
+    assert.throws(() => parseTrials('say\texpected\ngoal\tgoal', rules), /no column "heard"/)
   })
 
   it('groups, and names every wrong one', () => {
@@ -99,13 +132,11 @@ describe('the sentences to test with', () => {
   })
 
   it('are never read wrongly by the web app’s rules on the phone, when every word is heard right', () => {
-    const trials = sentences.map(({ id, say, expected }) => {
-      const command = understandLocally(say, players)
-      const got = command ? [command.action, [command.playerId, command.otherId].filter(Boolean).join(' + ')].join(' ').trim() : 'none'
-      return { labels: { id }, say, expected, heard: say, got, ms: null }
-    })
-    const { verdicts } = score(trials)
+    const trials = sentences.map(({ id, say, expected }) =>
+      ({ labels: { id }, say, expected, heard: say, got: commandText(understandLocally(say, players)), ms: null }))
+    const { verdicts, names } = score(trials, players)
     assert.deepEqual(trials.filter(({ expected, got }) => judge(expected, got) === 'wrong').map(({ say, got }) => [say, got]), [])
+    assert.ok(names && names.said > 60 && names.heard === names.said, JSON.stringify(names))
     console.log(`the web app's rules on the phone: ${JSON.stringify(verdicts)}; what they leave open goes to Claude there`)
     assert.ok((verdicts?.right ?? 0) >= 25)
   })

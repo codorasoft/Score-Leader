@@ -10,6 +10,8 @@ Two questions that must not be mixed up:
 **The POC's results say nothing about recognition.** 100% of the audio means that the numbers arrived. Whether a person, or a program, could make out a name in them
 with five-a-side going on around is not known.
 
+**With hold to talk the capture engine may not be used at all:** a phone recogniser opens the microphone itself. Capture is then measured per press (did the microphone open, did a level arrive), and kept apart from recognition as in [arabic-voice.md](arabic-voice.md#capture-and-recognition-kept-apart).
+
 Nothing in this document has been run unless it says so. The limits are set before the runs and are not moved afterwards; to change one, write down why.
 
 ## Part 1: capture
@@ -154,7 +156,10 @@ Each sentence is said once per try and gives one row in a table: what was said, 
 
 Columns to compare by: `speaker` (a number, never a name), `dialect`, `noise` (quiet, players, players and wind), `distance` (hand, chest, pocket), `phone`, `recogniser`.
 
-**How many tries.** With no wrong action in *n* tries, the true rate can still be about 3/*n*. 67 sentences by one person without an error prove "below 4.5%" and no more. For "below 1%" it takes 300 tries: five people with the whole list.
+The tool also counts **the names written as the list spells them** (after the same normalising, with ل، لل، ع، و joined in front or «ال» left out allowed), and with `--rules` it makes the commands itself: the web app's rules on the phone read the column `heard`, so a recogniser test needs no column `got`. What the rules leave open counts as missed; on the phone it becomes a question.
+A row whose sound never arrived (the capture failed) is not a recognition result: mark it in a column `capture` (`ok`, or what failed), and read the recognition numbers in the group `capture = ok` of `--by capture`.
+
+**How many tries.** With no wrong action in *n* tries, the true rate can still be about 3/*n*. 74 sentences by one person without an error prove "below 4%" and no more. For "below 1%" it takes 300 tries: five people with the whole list (370).
 
 ### The limits, before anything is tried
 
@@ -172,32 +177,38 @@ For continuous listening, on top of that: at most one false alarm in 10 minutes 
 
 ### The sentences
 
-[voice-sentences.tsv](voice-sentences.tsv): 67 sentences and 12 invented players, two of them on a waiting team. Some share a first or a family name, on purpose. Open it in any spreadsheet.
+[voice-sentences.tsv](voice-sentences.tsv): 74 sentences and 14 invented players, two of them on a waiting team. Some share a first or a family name, on purpose. Open it in any spreadsheet.
 
 - The actions are the web app's (`VOICE_ACTIONS` in `supabase/functions/_shared/voiceCommand.ts`), and so are most words. A test checks that the list uses nothing else.
 - Mostly Levantine, as the web app expects (`ar-JO` in `src/lib/speech.ts`), with standard Arabic, Egyptian ("جون") and Gulf ("قول") variants. "جون" and "قول" are **not** among the web app's words.
 - Nine are shouts that must give nothing, four are ambiguous and must give a question, three are corrections ("قصدي").
-- **They were written at a desk.** Somebody who referees has to read them once and replace what nobody would say. Nicknames and names in Latin letters need more lines.
+- Seven are about names: hamza and ta marbuta («لأسامة»), a player kept in Latin letters and said in Arabic («أحمد»، «صالح» for "Ahmad Saleh"), a nickname («حمودة» with two محمد), and English inside Arabic.
+- **They were written at a desk.** Somebody who referees has to read them once and replace what nobody would say. Real nicknames need more lines.
 
-**Done, on a computer, without a recogniser:** the web app's rules for the phone (`understandLocally`) were given all 67 as perfect text. None became a wrong command, 22 of the 58 commands and questions were settled, and the other 36 stayed open.
+**Done, on a computer, without a recogniser:** the web app's rules for the phone (`understandLocally`) were given all 74 as perfect text. None became a wrong command, 25 of the 65 commands and questions were settled, and the other 40 stayed open (all four name lines in another script or a nickname among them).
 On the web those go to Claude, which was not asked here. So with perfect hearing the rules are safe, and they are not enough alone. The test repeats this on every change.
 
 ### How to collect without recording anybody
 
 1. **Text only, first choice.** Somebody reads the list aloud, the recogniser writes, and only the text is kept. No sound is stored, so nobody's voice has to be protected. The price: every recogniser hears another reading.
-2. **Recordings, only if two candidates are too close to tell apart.** Adult volunteers, not players during a match. They agree in writing to: which 67 sentences, who hears them, that they go to the candidates' servers if one is a cloud service, the day they are deleted, and that they can change their mind.
+2. **Recordings, only if two candidates are too close to tell apart.** Adult volunteers, not players during a match. They agree in writing to: which 74 sentences, who hears them, that they go to the candidates' servers if one is a cloud service, the day they are deleted, and that they can change their mind.
    Recorded with the phone's own recorder and not with this app, which stays unable to store sound. Never in this repository, which is public, and never in an issue or pull request.
 3. **Never:** recording a match to find sentences in it. The players did not agree, and some are children.
 
 ### The experiments
 
+**R0. Which recogniser, and is there offline Arabic?** Status: **not run.** Five minutes, nothing installed
+
+- *Steps:* on the test phone, write down the default voice input (Samsung's or Google's), and in Google's voice typing settings under offline speech every Arabic variant offered, with its exact name.
+- *Result:* none offline means R1 has nothing to test on this phone, and the owner chooses the next candidate ([arabic-voice.md](arabic-voice.md#decisions-for-the-owner)) before anything is built.
+
 **R1. What does the phone understand offline?** Status: **not run.** Needs no app and no account
 
 - *Hypothesis:* the phone's own Arabic voice typing gets the action words right and loses names.
 - *Setup:* the test phone with Google's keyboard, Arabic downloaded for offline voice typing if the phone offers it. If it does not, that is the result.
-- *Steps:* 1. Turn on aeroplane mode. 2. Open a notes app and tap the keyboard's microphone. 3. Read a sentence, wait for the text, press Enter, read the next; the phone in your hand, in a quiet room. 4. Copy the 67 lines into the column `heard` of the list. 5. Send the file.
-- *Measured:* the score tool gives the word error rate; the rules of the web app can then be run over the text for the commands.
-- *Go on with it if:* the word error rate is 25% or less and at least 70% of the names are right. *Drop it if:* over 50%, or no Arabic offline.
+- *Steps:* 1. Turn on aeroplane mode. 2. Open a notes app and tap the keyboard's microphone. 3. Read a sentence, wait for the text, press Enter, read the next; the phone in your hand, in a quiet room. 4. Copy the 74 lines into the column `heard` of the list. 5. Send the file. **Aeroplane mode stays on:** online, every sentence would go to Google, which needs the reader's and the owner's yes first.
+- *Measured:* `npm run score:voice -- r1.tsv --rules --by kind`: word errors, names written as in the list, and the commands the rules make of the text.
+- *Go on with it if:* no wrong action after the rules, names 70% or more, word errors 25% or less. *Drop it if:* any goal read as an own goal or the other way, two or more wrong actions, names under 50%, word errors over 50%, or no Arabic offline.
 
 **R2. The same at the pitch.** Status: **not run**
 
@@ -206,11 +217,13 @@ On the web those go to Claude, which was not asked here. So with perfect hearing
 - *Steps:* 1. Aeroplane mode on. 2. Read the list with the phone held close to the mouth. 3. Read it again with the phone at the chest. 4. Note wind and noise for each. 5. Send both files.
 - *Pass:* the limits above, in the column `noise` too.
 
-**R3. Other people.** Status: **not run.** Five speakers, at least two dialects, the whole list each, as in R2 with the phone close. Pass: the limits above, also for the worst speaker. *Steps:* the same five, one file per speaker, with a number and no name.
+**R3. Other people.** Status: **not run.** Five speakers, at least two dialects and at least two from Palestine, the whole list each, as in R2 with the phone close. Pass: the limits above, also for the worst speaker. *Steps:* the same five, one file per speaker, with a number and no name.
 
 **R4. A model inside the app.** Status: **not run, needs a build that does not exist.** Hypothesis: a Whisper model of 140 to 470 MB answers within 3 s on the Galaxy A23. Pass: that, with 5 s of speech, and the capture limits of part 1 hold while it computes. First question: speed. Only if it passes: R1 to R3 again.
 
 **R5. Continuous listening.** Status: **not run, and not before R1 to R3 pass and the players' side is settled** ([one-mobile-app.md](one-mobile-app.md#continuous-listening-or-hold-to-talk)). Hypothesis: with real play around it the false alarms are too many. Pass: at most one in 10 minutes, over three games.
+
+**R6. The same list through cloud services.** Status: **not run, and only if R0 or R1 rule out the phone's own recogniser, and the owner approves.** Recorded voices with written consent, sent by a script outside the app; under $1 per round. Design and costs in [arabic-voice.md](arabic-voice.md#the-deciding-experiment).
 
 ### Candidates, from their own documentation
 
@@ -230,5 +243,6 @@ Read on 2026-12-05. **None was called, installed or integrated**, and no accurac
 
 What 40 commands of 5 seconds cost an evening in the cloud: about 5 cents. Two hours of continuous listening: about 2 dollars, and two hours of everybody's voices at somebody else's computer.
 
-**Recommended order:** the phone's own recogniser first (R1 costs an hour and no code). Then Whisper inside the app, because it fits our engine and keeps the promise that no sound leaves the phone.
-A cloud service last, as the yardstick for the best that is possible, or when both fail: it needs an account, money, a server of ours and another promise to the players. That is the owner's decision.
+**Recommended order, changed on the same day by [arabic-voice.md](arabic-voice.md):** the phone's own recogniser on the phone first (R0 and R1 cost an hour and no code). If it fails: the same recogniser online, or a cloud service behind a server of ours, both the owner's decision.
+Whisper inside the app moves to last: the published numbers for Palestinian and Jordanian speech are about 40 to 50% word errors **for the largest model** ([Casablanca](https://arxiv.org/html/2410.04527v1)), and the models that fit a phone are smaller and slower.
+Also learned there: `SpeechTranscriber` on iOS 26 has **no** Arabic (an Apple reply in the forum thread above, January 2026); `expo-speech-recognition` 58.1.2 is numbered for this SDK; AWS has no Levantine locale; Google `chirp_3` takes name hints for `ar-PS` and `ar-JO`.
