@@ -40,6 +40,10 @@ export const en = {
   'timeline.title': 'Timeline',
   'timeline.noEvents': 'No events yet',
   'timeline.assist': 'assist: {{name}}',
+  'match.swap': '↔ Swap',
+  'swap.title': 'Swap Players',
+  'swap.selectFirst': 'Select first player',
+  'swap.selectSecond': 'Select player to swap with',
 
   'app.title': 'Referee',
   'app.demo': 'Demo. Invented players, nothing is sent.',

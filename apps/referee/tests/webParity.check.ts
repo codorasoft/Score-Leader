@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { elapsedAt, formatDuration } from '../src/domain/clock.ts'
+import { swapAction } from '../src/domain/actions.ts'
 import { lastUndoable, type MatchEvent } from '../src/domain/match.ts'
 import type { Action } from '../src/domain/types.ts'
 import { ar } from '../src/i18n/ar.ts'
@@ -117,6 +118,34 @@ describe('the same taps in the web app and here', () => {
     }
     // Nothing was left out by chance
     for (const kind of ['goal', 'assisted', 'own', 'card', 'swap', 'undo']) assert.ok((counts[kind] ?? 0) > 100, kind)
+  })
+
+  it('give the same swap for every pair of players, waiting ones too: the same teams after, and the same refusals', () => {
+    const ids = Object.keys(SETUP.lineup)
+    for (const first of ids) {
+      for (const second of ids) {
+        const time = new FakeTime()
+        const ours = openMatch(openSql(), time)
+        ours.record(START)
+        time.pass(30)
+        const teamPlayers = Object.entries(SETUP.lineup).map(([player_id, team_id]) => ({ player_id, team_id }))
+        const theirs: web.WebState = {
+          match: { id: 'm1', team1_id: 'green', team2_id: 'blue', period: 1, team1_score: 0, team2_score: 0 }, events: [], teamPlayers,
+        }
+        const action = swapAction(ours.getState(), first, second)
+        // The web app's handleSwap returns without saving for two players of one team (MatchTrackerPage.tsx)
+        const webSaves = SETUP.lineup[first] !== SETUP.lineup[second]
+        assert.equal(action !== null, webSaves, `${first} ⇄ ${second}`)
+        if (!action) continue
+        assert.equal(ours.record(action), null)
+        const after = web.overlayPending(web.swapOps({
+          match: theirs.match, clock: { elapsed_seconds: 30, minute: 0 }, newId, now: new Date(time.now()).toISOString(),
+          p1: { id: first, teamId: SETUP.lineup[first]! }, p2: { id: second, teamId: SETUP.lineup[second]! },
+        }), theirs)
+        assert.deepEqual(ours.getState().lineup, Object.fromEntries(after.teamPlayers.map((row) => [row.player_id, row.team_id])), `${first} ⇄ ${second}`)
+        assert.deepEqual(ours.getState().events.flatMap(asWebRows), after.events.map((row) => [row.event_type, row.player_id, row.team_id, row.elapsed_seconds, row.suspension_minutes]))
+      }
+    }
   })
 
   it('give the same time on the clock', () => {
