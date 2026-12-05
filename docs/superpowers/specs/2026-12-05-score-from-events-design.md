@@ -90,8 +90,9 @@ They refuse any server but that one, use no new package and are not part of `npm
 another version of `src/`. I4 applies the file with the Supabase CLI's own `db push` (to the local stack). The rules that need one
 connection only are also in `supabase/tests/tenancy.test.sql`, which `scripts/rehearse.sh` runs in a transaction that is always rolled back.
 
-The results are in the pull request. Of the 24 tests that #89 brings for a real server, two expect "the goal is saved, the score is
-still 0". With this migration the score is 1 at once.
+The results are in the pull request. `scripts/outboxRealServer.mjs` (from #89) expected "the goal is saved, the score is still 0" in
+one place, which two of its 24 tests share. With this migration the score is 1 at once, so that line now takes 0 or 1: it passes
+with and without the migration.
 
 ## 7. What it costs
 

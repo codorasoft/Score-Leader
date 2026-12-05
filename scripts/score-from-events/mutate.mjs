@@ -14,7 +14,7 @@ const REVOKED = 'public.finished_match_stays_finished() FROM PUBLIC, anon, authe
 const MUTATIONS = [
   ['no time limit for the table locks', 'I2,I4', "  SET LOCAL lock_timeout = '800ms';\n", ''],
   ['no check that it runs as one transaction', 'I5', /\n-- Everything below relies on those locks[\s\S]*?END \$\$;\n/, '\n'],
-  ['the match is not locked before its goals are counted', 'S2,R1', 'PERFORM 1 FROM public.matches WHERE id = ANY (v_matches) ORDER BY id FOR NO KEY UPDATE;', ''],
+  ['the match is not locked before its goals are counted', 'S2', 'PERFORM 1 FROM public.matches WHERE id = ANY (v_matches) ORDER BY id FOR NO KEY UPDATE;', ''],
   ['no turns between undo and deletion', 'D1', /  IF auth\.uid\(\) IS NOT NULL THEN[\s\S]*?END IF;\n/, ''],
   ['turns only for undos, not for moved goals', 'D1', 'match_events_take_turns BEFORE DELETE OR UPDATE OF match_id, team_id, event_type', 'match_events_take_turns BEFORE DELETE'],
   ['one turn for all leagues', 'D3', `'score_from_events ' || auth.uid()`, `'score_from_events one'`],

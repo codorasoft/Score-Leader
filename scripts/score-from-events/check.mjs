@@ -109,7 +109,8 @@ async function messages() {
       .on('postgres_changes', on('match_events', `match_id=eq.${l.match}`), () => { heard++ })
       .subscribe((status) => { if (status === 'SUBSCRIBED') done() })
   })
-  for (let i = 0; i < 200 && !heard; i++) { // a long run before this one can still be in the queue
+  // The changes of a long run before this one can still be in the queue of the live server: up to 15 minutes
+  for (let i = 0; i < 1200 && !heard; i++) {
     await ok(admin.from('matches').update({ queue: [] }).eq('id', l.match)); await sleep(700) }
   assert.ok(heard, 'the page hears something')
   await sleep(1500)

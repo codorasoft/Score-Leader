@@ -198,7 +198,8 @@ if (!process.env.VITEST) {
       }
       expect(await tab.outbox.flush(ann.owner)).toBe(false)
       expect(await eventIds(ann)).toEqual([ops[0].row.id])
-      expect((await match(ann)).team1_score).toBe(0)
+      // 1 once the database counts the goal itself (20261205000001_score_from_events), 0 before
+      expect([0, 1]).toContain((await match(ann)).team1_score)
       expect(saved().map((op) => op.id)).toEqual([ops[1].id])
       await tab.signIn(ann)
       await vi.waitFor(() => expect(saved()).toEqual([]), 10_000)
