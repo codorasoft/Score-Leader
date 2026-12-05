@@ -8,6 +8,7 @@ on the phone, really, and survives a killed app. The microphone can be turned on
 
 - [docs/architecture.md](docs/architecture.md) is the plan for the real thing: what is built, what is missing, what comes when, and what the owner has to decide.
 - [docs/one-mobile-app.md](docs/one-mobile-app.md): how this app and the voice POC in `apps/mobile` become one, and what a release still needs.
+- [docs/readiness.md](docs/readiness.md): what the match screen still lacks compared with the web's, and the pull requests that close the gap.
 - [docs/voice-experiments.md](docs/voice-experiments.md): the next tests on phones, and how recognition of Arabic commands will be judged.
 - [docs/poc](docs/poc/device-test-plan.md): what the POC found out and measured on a phone, kept word for word.
 
