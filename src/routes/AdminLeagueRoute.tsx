@@ -13,7 +13,7 @@ export default function AdminLeagueRoute() {
 
   const info = useMemo<LeagueInfo | null>(() => league ? {
     id: league.id, slug: league.slug, name: league.name, logo_url: league.logo_url,
-    features: profile.features, is_available: true,
+    features: profile.features, is_available: true, owner_id: league.owner_id,
   } : null, [league, profile.features])
 
   useEffect(() => {

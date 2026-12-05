@@ -49,7 +49,8 @@ const GENERATED: Record<string, (row: Row) => Row> = {
 const generate = (table: string, row: Row) => (GENERATED[table] ? Object.assign(row, GENERATED[table](row)) : row)
 
 export function resetDb(tables: Record<string, Row[]> = {}) {
-  db.tables = structuredClone(tables)
+  // The test league exists and its owner may use it, as on the real server, unless a test says otherwise
+  db.tables = structuredClone({ league_directory: [{ id: 'L1', is_available: true }], ...tables })
   for (const [table, list] of Object.entries(db.tables)) list.forEach((row) => generate(table, row))
   db.writes = []
   db.reads = 0
@@ -131,6 +132,7 @@ function query(table: string) {
   let payload: unknown
   let returning = false
   let count: string | undefined
+  let changed = false
   let head = false
   let orderBy: { col: string; asc: boolean }[] = []
   let from = 0
@@ -164,12 +166,12 @@ function query(table: string) {
     if (op === 'update') {
       for (const r of hit) generate(table, Object.assign(r, payload))
       db.writes.push({ table, op, values: payload, filters: described })
-      return { data: returning ? hit : null, error: null, count: null, status: 200 }
+      return { data: returning ? hit : null, error: null, count: changed ? hit.length : null, status: 200 }
     }
     if (op === 'delete') {
       db.tables[table] = all.filter((r) => !hit.includes(r))
       db.writes.push({ table, op, filters: described })
-      return { data: returning ? hit : null, error: null, count: null, status: 200 }
+      return { data: returning ? hit : null, error: null, count: changed ? hit.length : null, status: 200 }
     }
 
     db.reads++
@@ -189,8 +191,10 @@ function query(table: string) {
     },
     insert: (values: unknown) => { op = 'insert'; payload = values; return b },
     upsert: (values: unknown) => { op = 'upsert'; payload = values; return b },
-    update: (values: unknown) => { op = 'update'; payload = values; return b },
-    delete: () => { op = 'delete'; return b },
+    update: (values: unknown, opts?: { count?: string }) => { op = 'update'; payload = values; changed = !!opts?.count; return b },
+    delete: (opts?: { count?: string }) => { op = 'delete'; changed = !!opts?.count; return b },
+    setHeader: () => b,
+    retry: () => b,
     eq: (col: string, v: unknown) => where(`${col}=${v}`, (r) => r[col] === v),
     neq: (col: string, v: unknown) => where(`${col}!=${v}`, (r) => r[col] !== v),
     is: (col: string, v: unknown) => where(`${col} is ${v}`, (r) => (r[col] ?? null) === v),
@@ -360,7 +364,7 @@ export const supabase = {
     }),
   },
   auth: {
-    getSession: async () => ({ data: { session: db.signedIn ? { user: { id: 'u1' } } : null }, error: null }),
+    getSession: async () => ({ data: { session: db.signedIn ? { user: { id: 'u1' }, access_token: 't1' } : null }, error: null }),
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
   },
 }

@@ -1,5 +1,5 @@
-import type { OutboxOp } from '../lib/outbox'
-import type { Match, MatchEvent } from '../lib/types'
+import type { About, OutboxOp } from '../lib/outbox'
+import type { Match, MatchEvent, Player } from '../lib/types'
 
 // Builds the database changes for each match-screen action. The same list is sent to the server
 // (or kept on the phone) and applied to the screen, so what you see is what will be saved.
@@ -102,4 +102,15 @@ export function undoOps(p: { match: Common['match']; event: MatchEvent; events: 
     ]
   }
   return [removeEvent]
+}
+
+// Kept with the changes of one action, to tell the coach which one it was if the server refuses it
+export function aboutOps(ops: OutboxOp[], p: { match: Match; players: Player[]; events: MatchEvent[]; now: string }): About {
+  const undone = p.events.find((e) => ops.some((op) => op.kind === 'delete' && op.match.id === e.id))
+  const ids = [undone?.player_id, ...ops.map((op) => op.kind === 'insert' ? op.row.player_id : op.match.player_id)]
+  return {
+    match: p.match.id, number: p.match.match_number, at: p.now,
+    names: Object.fromEntries(ids.flatMap((id) => p.players.filter((player) => player.id === id).map(({ name }) => [id, name]))),
+    ...(undone && { undone: { ...undone } }),
+  }
 }

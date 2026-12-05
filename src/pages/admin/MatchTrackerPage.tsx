@@ -39,7 +39,8 @@ import { MatchConfirmDialog } from '../../components/MatchConfirmDialog'
 import { PenaltyShootout } from '../../components/PenaltyShootout'
 import { outbox, newId } from '../../lib/pitchOutbox'
 import { serverNowIso } from '../../lib/serverClock'
-import { goalOps, ownGoalOps, cardOps, interceptionOps, swapOps, undoOps } from '../../utils/pitchOps'
+import type { OutboxOp } from '../../lib/outbox'
+import { goalOps, ownGoalOps, cardOps, interceptionOps, swapOps, undoOps, aboutOps } from '../../utils/pitchOps'
 import type { Match, Team } from '../../lib/types'
 import PageSkeleton from '../../components/PageSkeleton'
 import LoadFailed from '../../components/LoadFailed'
@@ -69,7 +70,7 @@ export default function MatchTrackerPage() {
   const {
     match, setMatch, session, teams, teamPlayers, players, events, sessionMatches, sessionEvents,
     load, apply, endBlocked, setEndBlocked, staleRef, missing, loadFailed,
-  } = useMatchData(sessionId, matchId, league.id)
+  } = useMatchData(sessionId, matchId, league.id, league.owner_id)
   const [dialog, setDialog] = useState<'goal' | 'card' | 'interception' | 'swap' | 'voice' | null>(null)
   // Push to talk: when the mic was pressed, whether it is held now, how many holds have been let go,
   // and how many were taken away before the referee let go (a cancelled touch, the app hidden)
@@ -358,9 +359,9 @@ export default function MatchTrackerPage() {
       period: 5, timer_status: 'stopped' as const, timer_started_at: null,
       ...(unrecorded ? { timer_elapsed_seconds: timer.elapsed, period_seconds: [...match.period_seconds, timer.elapsed] } : {}),
     }
-    const outcome = await outbox.runOrQueue({
-      id: newId(), kind: 'update', table: 'matches', match: { id: match.id }, values: changes,
-    })
+    const op: OutboxOp = { id: newId(), kind: 'update', table: 'matches', match: { id: match.id }, values: changes }
+    const about = aboutOps([op], { match, players, events, now: serverNowIso() })
+    const outcome = await outbox.runOrQueue(op, { owner: league.owner_id, league: league.id, about })
     // A settled tie can enter penalties offline. If the queued update is later refused,
     // the normal reload restores the server's period and the regulation controls.
     if (outcome !== 'failed') setMatch((m) => m && { ...m, ...changes })
@@ -382,10 +383,10 @@ export default function MatchTrackerPage() {
     finishingRef.current = true
     setFinishing(true)
     try {
-      if (!(await outbox.flush())) {
+      if (!(await outbox.flush(league.owner_id))) {
         // Pending edits need another attempt. A permanent refusal has its own warning;
         // the outbox reloads the corrected score before the referee tries again.
-        setEndBlocked(outbox.pending().length > 0)
+        setEndBlocked(outbox.pending(league.owner_id).length > 0)
         return
       }
       // Give the referee the corrected score before asking for the decision again.
@@ -497,7 +498,7 @@ export default function MatchTrackerPage() {
         )}
       </div>
 
-      <SyncStatus outbox={outbox} />
+      <SyncStatus outbox={outbox} owner={league.owner_id} />
 
       {/* End-condition banner */}
       {banner && (

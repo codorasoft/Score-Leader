@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { vi } from 'vitest'
@@ -155,6 +155,102 @@ it('restores the stopped clock when a kickoff queued before reopening is refused
     expect(m1().timer_status).toBe('stopped')
     expect(screen.getByRole('button', { name: '⚽ Goal' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '▶ Start' })).toBeEnabled()
+  } finally { onLine.mockRestore() }
+})
+
+it('keeps what it records for the league on screen and its owner', async () => {
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const user = userEvent.setup()
+  try {
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: '▶ Start' }))
+    await user.click(screen.getByRole('button', { name: '⚽ Goal' }))
+    await user.click(screen.getByRole('button', { name: 'Sami' }))
+    await user.click(screen.getByRole('button', { name: 'No assist' }))
+    const saved = JSON.parse(localStorage.getItem('scoreleader.outbox')!)
+    expect(saved).toHaveLength(3)
+    for (const op of saved) expect(op).toMatchObject({ owner: 'u1', league: 'L1', about: { match: 'm1', number: 1 } })
+    expect(saved.map((op: { about: { names: object } }) => op.about.names)).toEqual([{}, { p3: 'Sami' }, { p3: 'Sami' }])
+    onLine.mockReturnValue(true)
+    await user.click(screen.getByRole('button', { name: 'Try now' }))
+    await waitFor(() => expect(m1().team2_score).toBe(1))
+  } finally { onLine.mockRestore() }
+})
+
+it('lists a goal the server refused, takes it off the score and lets the match go on', async () => {
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const user = userEvent.setup()
+  try {
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: '▶ Start' }))
+    await user.click(screen.getByRole('button', { name: '⚽ Goal' }))
+    await user.click(screen.getByRole('button', { name: 'Sami' }))
+    await user.click(screen.getByRole('button', { name: 'No assist' }))
+    expect(score().slice(0, 2)).toEqual(['0', '1'])
+    onLine.mockReturnValue(true)
+    db.errors.match_events = { message: 'violates foreign key constraint', code: '23503' }
+    await user.click(screen.getByRole('button', { name: 'Try now' }))
+    const alert = within(await screen.findByRole('alert'))
+    expect(alert.getByText(/2 saved changes could not be sent/)).toBeInTheDocument()
+    expect(alert.getByRole('listitem')).toHaveTextContent('⚽ Goal — Sami')
+    delete db.errors.match_events
+    await user.click(screen.getByRole('button', { name: 'OK' }))
+    await waitFor(() => expect(score().slice(0, 2)).toEqual(['0', '0']))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(outbox.refused('u1')).toEqual([])
+  } finally { onLine.mockRestore() }
+})
+
+it("another account's waiting changes neither show in the match nor stop it from ending", async () => {
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const other = { owner: 'someone-else', league: 'L2' }
+  await outbox.runOrQueue({ id: 'held', kind: 'update', table: 'matches', match: { id: 'm1' }, values: { team1_score: 9 } }, other)
+  onLine.mockRestore()
+  seed(PRESETS.quick, match('m1', { team1_score: 2 }))
+  rows('match_events').push(event('e1', 'm1', 'p2', 'tg', 'goal'), event('e2', 'm1', 'p2', 'tg', 'goal'))
+  const user = userEvent.setup()
+  renderPage()
+  expect(await screen.findByText(/will be sent when the account that made them signs in here again/)).toBeInTheDocument()
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  expect(score()).not.toContain('9')
+  await user.click(screen.getByRole('button', { name: 'End Match' }))
+  await waitFor(() => expect(m1().status).toBe('completed'))
+  expect(m1().team1_score).toBe(2)
+  expect(outbox.pending('someone-else')).toHaveLength(1)
+  localStorage.setItem('scoreleader.outbox', '[]')
+  outbox.reread()
+})
+
+// The app open twice on one phone: what the other one recorded without a signal is waiting here too
+it.each([
+  ['p2', 'tg', 'team1_score', 'Omar', ['2', '0'], [2, 0], 'tg'],
+  ['p3', 'tb', 'team2_score', 'Omar', ['1', '1'], [1, 1], undefined],
+] as const)("counts another tab's waiting goal of %s in the score and the result", async (scorer, team, column, here, shown, saved, winner) => {
+  seed(PRESETS.quick, match('m1', { status: 'active', timer_status: 'running', timer_started_at: new Date().toISOString() }))
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const user = userEvent.setup()
+  try {
+    renderPage()
+    await screen.findByRole('button', { name: '⏸ Pause' })
+    const from = { owner: 'u1', league: 'L1' }
+    localStorage.setItem('scoreleader.outbox', JSON.stringify([
+      { ...from, id: 'a1', kind: 'insert', table: 'match_events', row: event('other', 'm1', scorer, team, 'goal') },
+      { ...from, id: 'a2', kind: 'update', table: 'matches', match: { id: 'm1' }, values: { [column]: 1 }, dependsOn: 'a1' },
+    ]))
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'scoreleader.outbox' })) })
+    expect(score().slice(0, 2)).toEqual(team === 'tg' ? ['1', '0'] : ['0', '1'])
+    await user.click(screen.getByRole('button', { name: '⚽ Goal' }))
+    await user.click(screen.getByRole('button', { name: here }))
+    await user.click(screen.getByRole('button', { name: 'No assist' }))
+    expect(score().slice(0, 2)).toEqual(shown)
+
+    onLine.mockReturnValue(true)
+    await user.click(screen.getByRole('button', { name: 'End Match' }))
+    const early = screen.queryByRole('button', { name: 'Yes, end it' })
+    if (early) await user.click(early)
+    await waitFor(() => expect([m1().team1_score, m1().team2_score]).toEqual(saved))
+    if (winner) await waitFor(() => expect(m1()).toMatchObject({ status: 'completed', winner_team_id: winner }))
+    else expect(m1().winner_team_id ?? null).toBeNull()
   } finally { onLine.mockRestore() }
 })
 
