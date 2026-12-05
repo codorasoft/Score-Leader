@@ -1568,5 +1568,107 @@ SELECT pg_temp.expect_error(
   'permission denied');
 RESET role;
 
+-- ===== The score follows the goals, and a finished match stays finished (in session ...0019, whose match 1
+-- ended above and whose match 2, green against yellow, has not started). What needs several connections
+-- at once is in scripts/score-from-events/check.mjs.
+CREATE FUNCTION pg_temp.expect_match(which text, shown text, label text) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE got text;
+BEGIN
+  SELECT format('%s-%s %s %s', team1_score, team2_score, status, coalesce(right(winner_team_id::text, 2), '-')) INTO got
+  FROM public.matches WHERE id = current_setting(which)::uuid;
+  IF got IS DISTINCT FROM shown THEN RAISE EXCEPTION 'check failed: % -- expected %, got %', label, shown, got; END IF;
+END $$;
+
+SELECT pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000001');
+INSERT INTO public.match_events (id, match_id, player_id, team_id, event_type) VALUES
+  ('aaaaaaaa-0000-4000-8000-0000000000e1', current_setting('test.match2')::uuid, 'aaaaaaaa-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-0000000000a1', 'goal'),
+  ('aaaaaaaa-0000-4000-8000-0000000000e2', current_setting('test.match2')::uuid, 'aaaaaaaa-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-0000000000a1', 'penalty_goal'),
+  ('aaaaaaaa-0000-4000-8000-0000000000e3', current_setting('test.match2')::uuid, 'aaaaaaaa-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-0000000000a3', 'own_goal'),
+  ('aaaaaaaa-0000-4000-8000-0000000000e4', current_setting('test.match2')::uuid, 'aaaaaaaa-0000-4000-8000-000000000004', 'aaaaaaaa-0000-4000-8000-0000000000a1', 'assist'),
+  ('aaaaaaaa-0000-4000-8000-0000000000e5', current_setting('test.match2')::uuid, 'aaaaaaaa-0000-4000-8000-000000000004', 'aaaaaaaa-0000-4000-8000-0000000000a3', 'yellow_card');
+SELECT pg_temp.expect_match('test.match2', '2-1 pending -', 'goals, penalty goals and own goals count for their team, other events don''t');
+
+-- What an app sends as the score is accepted (one row, or its outbox reports a refusal) and changes nothing
+SELECT pg_temp.expect_count(
+  $sql$UPDATE public.matches SET team1_score = 7 WHERE id = current_setting('test.match2')::uuid$sql$, 1);
+SELECT pg_temp.expect_match('test.match2', '2-1 pending -', 'the score an app sends is replaced by the count');
+
+UPDATE public.match_events SET team_id = 'aaaaaaaa-0000-4000-8000-0000000000a3' WHERE id = 'aaaaaaaa-0000-4000-8000-0000000000e2';
+SELECT pg_temp.expect_match('test.match2', '1-2 pending -', 'a goal that changes team');
+UPDATE public.match_events SET event_type = 'interception' WHERE id = 'aaaaaaaa-0000-4000-8000-0000000000e2';
+SELECT pg_temp.expect_match('test.match2', '1-1 pending -', 'a goal that becomes something else');
+DELETE FROM public.match_events WHERE id IN ('aaaaaaaa-0000-4000-8000-0000000000e2', 'aaaaaaaa-0000-4000-8000-0000000000e3');
+SELECT pg_temp.expect_match('test.match2', '1-0 pending -', 'a goal taken back');
+
+-- Finished: no start, no other clock. The same clock again is no change.
+SELECT public.finish_match(current_setting('test.match2')::uuid,
+  false, 'aaaaaaaa-0000-4000-8000-0000000000a1', NULL, NULL, NULL, 400, ARRAY[400],
+  'aaaaaaaa-0000-4000-8000-0000000000a1', 'aaaaaaaa-0000-4000-8000-0000000000a2',
+  ARRAY['aaaaaaaa-0000-4000-8000-0000000000a3']::uuid[]);
+SELECT pg_temp.expect_error(
+  $sql$UPDATE public.matches SET status = 'active', timer_status = 'running', timer_started_at = now()
+       WHERE id = current_setting('test.match2')::uuid$sql$,
+  'This match is over');
+SELECT pg_temp.expect_error(
+  $sql$UPDATE public.matches SET timer_elapsed_seconds = 120, timer_status = 'paused' WHERE id = current_setting('test.match2')::uuid$sql$,
+  'This match is over');
+SELECT pg_temp.expect_count(
+  $sql$UPDATE public.matches SET timer_elapsed_seconds = 400, timer_status = 'stopped' WHERE id = current_setting('test.match2')::uuid$sql$, 1);
+
+-- It can still be corrected, as on the session page: the goal, then the result that fits the new score
+INSERT INTO public.match_events (id, match_id, player_id, team_id, event_type) VALUES
+  ('aaaaaaaa-0000-4000-8000-0000000000e6', current_setting('test.match2')::uuid, 'aaaaaaaa-0000-4000-8000-000000000004', 'aaaaaaaa-0000-4000-8000-0000000000a3', 'goal'),
+  ('aaaaaaaa-0000-4000-8000-0000000000e7', current_setting('test.match2')::uuid, 'aaaaaaaa-0000-4000-8000-000000000004', 'aaaaaaaa-0000-4000-8000-0000000000a3', 'goal');
+UPDATE public.matches SET team1_score = 1, team2_score = 2, winner_team_id = 'aaaaaaaa-0000-4000-8000-0000000000a3'
+ WHERE id = current_setting('test.match2')::uuid;
+SELECT pg_temp.expect_match('test.match2', '1-2 completed a3', 'a corrected result');
+-- A result worked out from another score is accepted and changes nothing
+SELECT pg_temp.expect_count(
+  $sql$UPDATE public.matches SET team1_score = 1, team2_score = 1, is_draw = true, winner_team_id = 'aaaaaaaa-0000-4000-8000-0000000000a1'
+       WHERE id = current_setting('test.match2')::uuid$sql$, 1);
+SELECT pg_temp.expect_match('test.match2', '1-2 completed a3', 'a result for another score');
+RESET role;
+
+-- A repair may change a finished match. Here it makes match 1 an old one: a score without its goals.
+UPDATE public.matches SET team1_score = 2, team2_score = 1, timer_elapsed_seconds = 399 WHERE id = current_setting('test.match1')::uuid;
+SELECT pg_temp.expect_match('test.match1', '2-1 completed a1', 'the server''s own change of a finished match');
+SELECT pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000001');
+INSERT INTO public.match_events (match_id, player_id, team_id, event_type) VALUES
+  (current_setting('test.match1')::uuid, 'aaaaaaaa-0000-4000-8000-000000000004', 'aaaaaaaa-0000-4000-8000-0000000000a2', 'goal');
+UPDATE public.matches SET team1_score = 0, team2_score = 1, winner_team_id = 'aaaaaaaa-0000-4000-8000-0000000000a2'
+ WHERE id = current_setting('test.match1')::uuid;
+SELECT pg_temp.expect_match('test.match1', '2-1 completed a1', 'an old score stays while its goals are missing on the timeline');
+INSERT INTO public.match_events (match_id, player_id, team_id, event_type)
+SELECT current_setting('test.match1')::uuid, 'aaaaaaaa-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-0000000000a1', 'goal' FROM generate_series(1, 3);
+SELECT pg_temp.expect_match('test.match1', '3-1 completed a1', 'once they are all there, the timeline counts again');
+RESET role;
+
+-- Nobody else: another owner, a visitor
+SELECT pg_temp.act_as('bbbbbbbb-0000-4000-8000-000000000001');
+SELECT pg_temp.expect_count(
+  $sql$UPDATE public.matches SET team1_score = 9 WHERE id = current_setting('test.match2')::uuid$sql$, 0);
+SELECT pg_temp.expect_count(
+  $sql$DELETE FROM public.match_events WHERE match_id = current_setting('test.match2')::uuid$sql$, 0);
+SELECT pg_temp.expect_error(
+  $sql$INSERT INTO public.match_events (match_id, player_id, team_id, event_type) VALUES
+    (current_setting('test.match2')::uuid, 'aaaaaaaa-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-0000000000a1', 'goal')$sql$,
+  'row-level security');
+SELECT pg_temp.expect_error($sql$SELECT public.count_score(current_setting('test.match2')::uuid, '{}')$sql$, 'permission denied');
+RESET role;
+SELECT pg_temp.act_as(NULL);
+SELECT pg_temp.expect_error(
+  $sql$INSERT INTO public.match_events (match_id, player_id, team_id, event_type) VALUES
+    (current_setting('test.match2')::uuid, 'aaaaaaaa-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-0000000000a1', 'goal')$sql$,
+  'row-level security');
+RESET role;
+SELECT pg_temp.expect_match('test.match2', '1-2 completed a3', 'others changed nothing');
+
+-- The match is locked with the rights of whoever sends a goal. That only works while the rules of both
+-- tables let the same people in.
+SELECT pg_temp.expect(
+  (SELECT array_agg((policyname, cmd, roles, qual, with_check)::text ORDER BY policyname) FROM pg_policies WHERE schemaname = 'public' AND tablename = 'matches')
+  = (SELECT array_agg((policyname, cmd, roles, qual, with_check)::text ORDER BY policyname) FROM pg_policies WHERE schemaname = 'public' AND tablename = 'match_events'),
+  'matches and match_events have the same security rules');
+
 -- Later tests go above this line.
 SELECT 'TENANCY TESTS PASSED' AS result;
