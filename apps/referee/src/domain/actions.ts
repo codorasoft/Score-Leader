@@ -15,3 +15,13 @@ export function ownGoalAction(state: MatchState, playerId: string): Action | nul
   const teamId = state.lineup[playerId]
   return teamId ? { type: 'own_goal', payload: { playerId, teamId } } : null
 }
+
+/**
+ * A card for this player, for the team he is in now. Minutes only with a red card, as the web's card dialog asks them.
+ * Null when he is in no team. Whether he is playing, and whether the league has cards, is for the recorder to decide.
+ */
+export function cardAction(state: MatchState, playerId: string, card: 'yellow' | 'red', suspensionMinutes?: 2 | 3): Action | null {
+  const teamId = state.lineup[playerId]
+  if (!teamId) return null
+  return { type: 'card', payload: { playerId, teamId, card, ...(card === 'red' && suspensionMinutes && { suspensionMinutes }) } }
+}

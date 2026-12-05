@@ -14,12 +14,22 @@ export type Step =
   | { kind: 'ownGoal'; moment: Moment }
   | { kind: 'undo'; event: MatchEvent }
   | { kind: 'measurements' }
+  | { kind: 'cardWho'; moment: Moment }
+  | { kind: 'cardType'; moment: Moment; playerId: string }
+  | { kind: 'cardMinutes'; moment: Moment; playerId: string }
 
 export const MATCH: Step = { kind: 'match' }
 
-/** The phone's Back goes one question back before it leaves the match: from the assist or the own goal to "Who scored?", with the same moment. */
-export const backFrom = (step: Step): Step =>
-  step.kind === 'assist' || step.kind === 'ownGoal' ? { kind: 'scorer', moment: step.moment } : MATCH
+/**
+ * The phone's Back goes one question back before it leaves the match: from the assist or the own goal to "Who scored?",
+ * from the card's colour to its player and from its minutes to its colour, always with the same moment.
+ */
+export function backFrom(step: Step): Step {
+  if (step.kind === 'assist' || step.kind === 'ownGoal') return { kind: 'scorer', moment: step.moment }
+  if (step.kind === 'cardType') return { kind: 'cardWho', moment: step.moment }
+  if (step.kind === 'cardMinutes') return { kind: 'cardType', moment: step.moment, playerId: step.playerId }
+  return MATCH
+}
 
 /** The two teams on the pitch, team 1 first: at the right in Arabic. */
 export const playing = (setup: MatchSetup): Team[] =>

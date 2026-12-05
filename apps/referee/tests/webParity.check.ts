@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { elapsedAt, formatDuration } from '../src/domain/clock.ts'
+import { cardAction } from '../src/domain/actions.ts'
 import { lastUndoable, type MatchEvent } from '../src/domain/match.ts'
 import type { Action } from '../src/domain/types.ts'
 import { ar } from '../src/i18n/ar.ts'
@@ -117,6 +118,34 @@ describe('the same taps in the web app and here', () => {
     }
     // Nothing was left out by chance
     for (const kind of ['goal', 'assisted', 'own', 'card', 'swap', 'undo']) assert.ok((counts[kind] ?? 0) > 100, kind)
+  })
+
+  it('give the same card rows for every player on the pitch: yellow, and red with 2 or 3 minutes', () => {
+    for (const [playerId, teamId] of Object.entries(SETUP.lineup).filter(([, team]) => team !== 'yellow')) {
+      for (const [colour, minutes] of [['yellow', null], ['red', 2], ['red', 3]] as const) {
+        const time = new FakeTime()
+        const ours = openMatch(openSql(), time)
+        ours.record(START)
+        time.pass(75)
+        assert.equal(ours.record(cardAction(ours.getState(), playerId, colour, minutes ?? undefined)!), null)
+        const theirs = web.overlayPending(web.cardOps({
+          match: { id: 'm1', team1_id: 'green', team2_id: 'blue', period: 1, team1_score: 0, team2_score: 0 },
+          clock: { elapsed_seconds: 75, minute: 1 }, newId, now: new Date(time.now()).toISOString(),
+          playerId, teamId, cardType: `${colour}_card`, suspensionMinutes: minutes,
+        }), {
+          match: { id: 'm1', team1_id: 'green', team2_id: 'blue', period: 1, team1_score: 0, team2_score: 0 },
+          events: [],
+          teamPlayers: Object.entries(SETUP.lineup).map(([player_id, team_id]) => ({ player_id, team_id })),
+        })
+        const where = `${playerId} ${colour} ${minutes}`
+        assert.deepEqual(
+          ours.getState().events.flatMap(asWebRows),
+          theirs.events.map((row) => [row.event_type, row.player_id, row.team_id, row.elapsed_seconds, row.suspension_minutes]),
+          where,
+        )
+        assert.deepEqual(ours.getState().score, { green: theirs.match.team1_score, blue: theirs.match.team2_score }, where)
+      }
+    }
   })
 
   it('give the same time on the clock', () => {

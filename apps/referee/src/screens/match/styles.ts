@@ -22,4 +22,6 @@ export const styles = StyleSheet.create({
   teamHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   event: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   eventTime: { color: COLORS.quiet, fontSize: 15, fontVariant: ['tabular-nums'] },
+  countdown: { color: COLORS.text, fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  returnNow: { color: COLORS.warning, fontSize: 18, fontWeight: '800' },
 })

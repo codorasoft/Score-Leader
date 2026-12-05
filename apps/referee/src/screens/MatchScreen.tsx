@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { BackHandler } from 'react-native'
-import { goalAction, ownGoalAction } from '../domain/actions.ts'
+import { cardAction, goalAction, ownGoalAction } from '../domain/actions.ts'
 import { lastUndoable } from '../domain/match.ts'
 import type { MatchRecorder } from '../domain/recorder.ts'
 import type { Action, MatchSetup, Moment } from '../domain/types.ts'
@@ -12,6 +12,7 @@ import { Scroll } from '../ui/Page.tsx'
 import { useLoad } from '../ui/useLoad.ts'
 import type { Listening } from '../voice/listening.ts'
 import { Assist } from './match/Assist.tsx'
+import { CardMinutes, CardType, CardWho } from './match/Card.tsx'
 import { MatchView } from './match/MatchView.tsx'
 import { OwnGoal } from './match/OwnGoal.tsx'
 import type { Problem } from './match/parts.tsx'
@@ -81,7 +82,13 @@ function OpenMatch({ setup, recorder, listening, savedCount }: {
     if (action) record(action, moment)
   }
 
+  const recordCard = (moment: Moment, playerId: string, card: 'yellow' | 'red', minutes?: 2 | 3) => {
+    const action = cardAction(state, playerId, card, minutes)
+    if (action) record(action, moment)
+  }
+
   const nameOf = nameFinder(setup)
+  const teamOf = (playerId: string) => setup.teams.find(({ id }) => id === state.lineup[playerId])
   const toMatch = () => setStep(MATCH)
 
   switch (step.kind) {
@@ -99,6 +106,7 @@ function OpenMatch({ setup, recorder, listening, savedCount }: {
           onStart={() => record({ type: 'clock_start', payload: {} })}
           onPause={() => record({ type: 'clock_pause', payload: {} })}
           onGoal={() => setStep({ kind: 'scorer', moment: recorder.moment() })}
+          onCard={() => setStep({ kind: 'cardWho', moment: recorder.moment() })}
           onUndo={(event) => setStep({ kind: 'undo', event })}
           onMeasurements={() => setStep({ kind: 'measurements' })}
         />
@@ -145,6 +153,38 @@ function OpenMatch({ setup, recorder, listening, savedCount }: {
           problem={problem}
           onCancel={toMatch}
           onConfirm={() => record({ type: 'undo', payload: { target: step.event.commandId } })}
+        />
+      )
+    case 'cardWho':
+      return (
+        <CardWho
+          setup={setup}
+          state={state}
+          onPick={(playerId) => setStep({ kind: 'cardType', moment: step.moment, playerId })}
+          onCancel={toMatch}
+        />
+      )
+    case 'cardType':
+      return (
+        <CardType
+          name={nameOf(step.playerId)}
+          team={teamOf(step.playerId)}
+          problem={problem}
+          onYellow={() => recordCard(step.moment, step.playerId, 'yellow')}
+          onRed={() => setStep({ kind: 'cardMinutes', moment: step.moment, playerId: step.playerId })}
+          onBack={() => setStep({ kind: 'cardWho', moment: step.moment })}
+          onCancel={toMatch}
+        />
+      )
+    case 'cardMinutes':
+      return (
+        <CardMinutes
+          name={nameOf(step.playerId)}
+          team={teamOf(step.playerId)}
+          problem={problem}
+          onPick={(minutes) => recordCard(step.moment, step.playerId, 'red', minutes)}
+          onBack={() => setStep({ kind: 'cardType', moment: step.moment, playerId: step.playerId })}
+          onCancel={toMatch}
         />
       )
     case 'measurements':

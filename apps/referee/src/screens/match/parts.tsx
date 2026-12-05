@@ -3,6 +3,7 @@ import { AppState, Text, useWindowDimensions, View } from 'react-native'
 import { formatDuration, splitAddedTime } from '../../domain/clock.ts'
 import type { MatchState } from '../../domain/match.ts'
 import type { MatchRecorder } from '../../domain/recorder.ts'
+import { openSuspensions } from '../../domain/suspensions.ts'
 import type { MatchSetup } from '../../domain/types.ts'
 import { useLocalization } from '../../i18n/context.ts'
 import { Button, Card, TeamDot } from '../../ui/controls.tsx'
@@ -95,6 +96,52 @@ export function PlayerButtons({ setup, state, teammatesOf, onPick }: {
         </View>
       ))}
     </View>
+  )
+}
+
+const COUNTDOWN_MS = 1000
+
+/**
+ * The red cards' suspensions: the time left, and "RETURN NOW" once it is over, as the web app's list.
+ * Worked out from the cards, never counted here: this only draws it again each second while one is still running.
+ */
+export function Suspensions({ setup, state, now, nameOf }: {
+  setup: MatchSetup
+  state: MatchState
+  now: () => number
+  nameOf: (id: string) => string
+}) {
+  const { t } = useLocalization()
+  const [, redraw] = useState(0)
+  const suspensions = openSuspensions(state, now())
+  const running = suspensions.some(({ remainingSeconds }) => remainingSeconds > 0)
+  useEffect(() => {
+    if (!running) return
+    const show = () => redraw(now())
+    const timer = setInterval(show, COUNTDOWN_MS)
+    const subscription = AppState.addEventListener('change', show)
+    return () => {
+      clearInterval(timer)
+      subscription.remove()
+    }
+  }, [now, running])
+  if (suspensions.length === 0) return null
+  return (
+    <Card>
+      <Text role="heading" style={styles.teamName}>{t('match.suspended')}</Text>
+      {suspensions.map(({ event, remainingSeconds }) => {
+        const team = setup.teams.find(({ id }) => id === event.teamId)
+        return (
+          <View key={event.commandId} accessible style={styles.event}>
+            {team && <TeamDot color={team.color} />}
+            <Text style={[styles.text, styles.fill]}>{nameOf(event.payload.playerId)}</Text>
+            {remainingSeconds > 0
+              ? <Text style={styles.countdown}>{leftToRight(formatDuration(remainingSeconds))}</Text>
+              : <Text style={styles.returnNow}>{t('common.returnNow')}</Text>}
+          </View>
+        )
+      })}
+    </Card>
   )
 }
 
