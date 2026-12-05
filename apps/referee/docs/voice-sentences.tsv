@@ -1,0 +1,82 @@
+# Sentences for the recognition tests (voice-experiments.md, part 2). All names are invented.
+# The players: name, team, playing now. ليث، سامي and the others are said as written here.
+#player	ليث	green	yes
+#player	خالد	green	yes
+#player	محمد العجل	green	yes
+#player	سامي	green	yes
+#player	زيد الحسن	green	yes
+#player	عمر الحسن	blue	yes
+#player	محمد سالم	blue	yes
+#player	يوسف	blue	yes
+#player	كريم	blue	yes
+#player	أبو علي	blue	yes
+#player	فارس	yellow	no
+#player	وليد	yellow	no
+id	kind	dialect	say	expected
+goal-1	goal	levantine	هدف ليث	goal ليث
+goal-2	goal	levantine	جول لليث	goal ليث
+goal-3	goal	levantine	هدف من ليث	goal ليث
+goal-4	goal	levantine	ليث سجل	goal ليث
+goal-5	goal	levantine	هدف العجل	goal محمد العجل
+goal-6	goal	levantine	كريم جاب جول	goal كريم
+goal-7	goal	levantine	جول أبو علي	goal أبو علي
+goal-8	goal	msa	سجّل خالد هدفاً	goal خالد
+goal-9	goal	msa	هدف للاعب يوسف	goal يوسف
+goal-10	goal	gulf	قول ليث	goal ليث
+goal-11	goal	egyptian	جون لكريم	goal كريم
+goal-12	goal	egyptian	يوسف جاب جون	goal يوسف
+goal-13	goal	mixed	goal Laith	goal ليث
+assist-1	assist	levantine	هدف ليث من خالد	goal ليث + خالد
+assist-2	assist	levantine	هدف ليث أسيست زيد	goal ليث + زيد الحسن
+assist-3	assist	levantine	هدف من ليث بتمريرة من خالد	goal ليث + خالد
+assist-4	assist	levantine	خالد مرّر لليث وسجّل	goal ليث + خالد
+assist-5	assist	levantine	هدف كريم وباص يوسف	goal كريم + يوسف
+assist-6	assist	msa	سجّل سامي هدفاً بتمريرة من ليث	goal سامي + ليث
+assist-7	assist	egyptian	جون لكريم من يوسف	goal كريم + يوسف
+own_goal-1	own_goal	levantine	هدف عكسي سامي	own_goal سامي
+own_goal-2	own_goal	levantine	يوسف سجّل بمرماه	own_goal يوسف
+own_goal-3	own_goal	msa	هدف عكسي من اللاعب خالد	own_goal خالد
+card-1	card	levantine	صفرا لسامي	yellow_card سامي
+card-2	card	levantine	كرت أصفر كريم	yellow_card كريم
+card-3	card	levantine	يوسف أخد إنذار	yellow_card يوسف
+card-4	card	levantine	حمرا خالد دقيقتين	red_card خالد 2
+card-5	card	levantine	طرد كريم تلات دقايق	red_card كريم 3
+card-6	card	msa	بطاقة صفراء لليث	yellow_card ليث
+card-7	card	msa	بطاقة حمراء ليوسف ثلاث دقائق	red_card يوسف 3
+card-8	card	egyptian	كارت أصفر لسامي	yellow_card سامي
+interception-1	interception	levantine	قطع ليث	interception ليث
+interception-2	interception	levantine	يوسف قطع الكرة	interception يوسف
+interception-3	interception	levantine	قطع كرة للعجل	interception محمد العجل
+interception-4	interception	levantine	دفاع من خالد	interception خالد
+interception-5	interception	msa	اعتراض الكرة من كريم	interception كريم
+swap-1	swap	levantine	بدّل ليث مع يوسف	swap ليث + يوسف
+swap-2	swap	levantine	تبديل سامي وكريم	swap سامي + كريم
+swap-3	swap	levantine	فوّت فارس وطلّع خالد	swap خالد + فارس
+swap-4	swap	msa	تبديل: يخرج ليث ويدخل وليد	swap ليث + وليد
+clock-1	clock	levantine	وقّف	pause
+clock-2	clock	levantine	وقف الساعة	pause
+clock-3	clock	levantine	استنى	pause
+clock-4	clock	levantine	كمّل	resume
+clock-5	clock	levantine	شغّل الساعة	resume
+clock-6	clock	msa	أوقف الوقت	pause
+clock-7	clock	msa	استأنف اللعب	resume
+undo-1	undo	levantine	الغي آخر واحد	undo
+undo-2	undo	levantine	شيل آخر هدف	undo
+undo-3	undo	levantine	تراجع	undo
+undo-4	undo	msa	ألغِ آخر حدث	undo
+correction-1	correction	levantine	هدف ليث قصدي خالد	goal خالد
+correction-2	correction	levantine	صفرا لا حمرا لسامي دقيقتين	red_card سامي 2
+correction-3	correction	levantine	مش هدف، قطع كرة ليوسف	interception يوسف
+ask-1	ask	levantine	هدف محمد	ask goal
+ask-2	ask	levantine	صفرا الحسن	ask yellow_card
+ask-3	ask	levantine	هدف ليث ولا خالد	ask goal
+ask-4	ask	levantine	هدف للأزرق	ask goal
+nothing-1	nothing	levantine	يلا شباب ارجعوا	none
+nothing-2	nothing	levantine	باص باص يا ليث	none
+nothing-3	nothing	levantine	برافو خالد	none
+nothing-4	nothing	levantine	مين سجّل؟	none
+nothing-5	nothing	levantine	كان لازم يكون هدف	none
+nothing-6	nothing	levantine	ضربة مرمى للأزرق	none
+nothing-7	nothing	levantine	كم الوقت؟	none
+nothing-8	nothing	levantine	وين الفاول يا حكم	none
+nothing-9	nothing	msa	أحسنت يا يوسف	none

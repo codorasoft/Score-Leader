@@ -1,13 +1,35 @@
 name: Referee app
 
+# For apps/referee, apart from the website's ci.yml: another workflow, another cache, no shared steps.
+#
+# Do not make a job of this workflow a required check as it is. With the path filters below GitHub does not start it for
+# other pull requests, and a required check that never starts stays "Expected", which blocks the merge of every web change.
 on:
   pull_request:
-    paths: ['apps/referee/**', '.github/workflows/referee.yml']
+    paths: &paths
+      - 'apps/referee/**'
+      - '.github/workflows/referee.yml'
+      # The web app's rules, words and voice commands that this app's tests load and compare with (tests/webRules.ts, webParity.check.ts
+      # and voiceScore.check.ts), and what those files import. A change there can make the two apps disagree, so the quick job runs;
+      # the native builds don't. A test that loads another web file needs its path here.
+      - 'src/utils/pitchOps.ts'
+      - 'src/utils/matchEdit.ts'
+      - 'src/utils/matchRotation.ts'
+      - 'src/utils/shuffle.ts'
+      - 'src/utils/homeStatus.ts'
+      - 'src/utils/matchClock.ts'
+      - 'src/lib/outboxOverlay.ts'
+      - 'src/lib/teamColors.ts'
+      - 'src/locales/*.json'
+      - 'supabase/functions/_shared/voiceCommand.ts'
+      - 'supabase/functions/_shared/voiceLocal.ts'
+      - 'supabase/functions/_shared/voiceNames.ts'
   push:
     branches: [main]
-    paths: ['apps/referee/**', '.github/workflows/referee.yml']
+    paths: *paths
+  workflow_dispatch:
 
-# Read-only token; this workflow uses no secrets and publishes nothing
+# Read-only token; no secrets, no signing keys, nothing is published
 permissions:
   contents: read
 
@@ -16,18 +38,78 @@ concurrency:
   group: referee-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+defaults:
+  run:
+    # Written out, GitHub adds "pipefail" to it
+    shell: bash
+    working-directory: apps/referee
+
+env:
+  EXPO_NO_TELEMETRY: '1'
+  COCOAPODS_DISABLE_STATS: 'true'
+
 jobs:
   check:
     name: Referee app
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: apps/referee
-    env:
-      EXPO_NO_TELEMETRY: 1
+    outputs:
+      native: ${{ steps.changes.outputs.native }}
     steps:
-      # All of the repository: some tests compare the app with the web app's own rules and texts
+      # All of the repository: some tests compare the app with the web app's own rules and texts.
+      # Two commits deep: on a pull request GitHub checks out a merge commit, and its first parent is the base branch
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/referee/package-lock.json
+
+      # The native builds take about ten minutes each. The app's own code is all TypeScript, so a pull request that only touches
+      # that code, its tests or the documents cannot break them. Anything else in this folder, files nobody has thought of included, counts.
+      # On main everything in this folder counts. A change of the web app alone never does.
+      - name: Are the native builds needed?
+        id: changes
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          native=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            if git diff --quiet HEAD^1 HEAD -- . ../../.github/workflows/referee.yml               ':!src' ':!tests' ':!docs' ':!*.md' ':!index.ts' ':!scripts/*.ts' ':!.oxlintrc.json'
+            then native=false; fi
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            if git fetch --quiet --depth=1 origin "$BEFORE" && git diff --quiet "$BEFORE" HEAD -- . ../../.github/workflows/referee.yml
+            then native=false; fi
+          fi
+          echo "native=$native" | tee -a "$GITHUB_OUTPUT"
+
+      # Only this folder's packages. The web app's are not there, so a missing one can't be found in the folder above.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck, lint and tests
+        run: npm run check
+
+      - name: Bundle for Android and iOS
+        run: npx expo export --platform android --platform ios
+
+      # Never fails the job: it asks servers what is current, so it can find something without a change here
+      - name: Expo doctor (only a warning)
+        run: npx --yes expo-doctor@1.21.9 || echo "::warning title=expo-doctor::It found something, see the log of this step."
+
+  android:
+    name: Android release build
+    needs: check
+    if: needs.check.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,17 +122,98 @@ jobs:
           cache: npm
           cache-dependency-path: apps/referee/package-lock.json
 
-      # Only this folder's packages. The web app's are not there, so a missing one can't be found in the folder above.
+      # No Gradle cache: it would be gigabytes, and the repository's cache space is shared with the web workflow
+      - name: Set up Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
       - name: Install dependencies
         run: npm ci
 
-      - name: Typecheck, lint and tests
-        run: npm run check
+      - name: Generate the Android project
+        run: npx expo prebuild --platform android --no-install
 
-      # It asks servers what is current, so it can find something without a change here: a warning only
-      - name: Check the Expo project
-        continue-on-error: true
-        run: npx --yes expo-doctor@1.21.9
+      - name: Build the release APK
+        working-directory: apps/referee/android
+        run: >
+          ./gradlew app:assembleRelease --no-daemon --console=plain
+          -PreactNativeArchitectures=arm64-v8a
+          "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
 
-      - name: Bundle for Android and iOS
-        run: npx expo export --platform android --platform ios
+      - name: Check the APK
+        run: bash scripts/check-apk.sh android/app/build/outputs/apk/release/app-release.apk
+
+      # To install it on a test phone without the gigabytes of build tools. It is signed with the public debug key of Expo's template,
+      # so anybody can make an update for it: fine for a test phone, never for a store or for other people.
+      - name: Keep the APK for a week (debug key, only for testing)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: referee-android-debug-key-${{ github.run_number }}
+          path: apps/referee/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 7
+          if-no-files-found: error
+
+  # Proves that the iPhone app compiles, for the simulator and without signing. Nothing about how it behaves on an iPhone.
+  # macos-26 is a standard runner, free for a public repository, and has the Xcode 26.4 or later that Expo SDK 58 needs.
+  ios:
+    name: iOS compiles
+    needs: check
+    if: needs.check.outputs.native == 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/referee/package-lock.json
+
+      - name: Show the versions
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i simulator
+          pod --version
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The project is called after the app's name, which is going to change
+      - name: Generate the iOS project
+        run: |
+          npx expo prebuild --platform ios --no-install
+          echo "PROJECT=$(basename ios/*.xcodeproj .xcodeproj)" | tee -a "$GITHUB_ENV"
+
+      - name: Install the pods
+        working-directory: apps/referee/ios
+        run: pod install
+
+      # One architecture: arm64 is what iPhones have, and the simulators on today's Macs
+      - name: Compile for the simulator, without signing
+        working-directory: apps/referee/ios
+        run: >
+          xcodebuild -workspace "$PROJECT.xcworkspace" -scheme "$PROJECT" -configuration Release
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath build -quiet
+          ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+
+      - name: Check the built app
+        run: |
+          cd "ios/build/Build/Products/Release-iphonesimulator/$PROJECT.app"
+          plist() { /usr/libexec/PlistBuddy -c "Print :$1" "${2:-Info.plist}"; }
+          echo "$(plist CFBundleIdentifier), iOS $(plist MinimumOSVersion) or later, built with $(plist DTSDKName) and Xcode $(plist DTXcode)"
+          echo "Background modes: $(plist UIBackgroundModes | xargs)"
+          echo "Microphone text: $(plist NSMicrophoneUsageDescription)"
+          echo "In Arabic: $(plist NSMicrophoneUsageDescription ar.lproj/InfoPlist.strings)"
+          file "$PROJECT"
+          [ "$(plist UIBackgroundModes | xargs)" = 'Array { audio }' ]
+          [ -n "$(plist NSMicrophoneUsageDescription)" ]
+          [ -n "$(plist NSMicrophoneUsageDescription ar.lproj/InfoPlist.strings)" ]
+          test -s main.jsbundle

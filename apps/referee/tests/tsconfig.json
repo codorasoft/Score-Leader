@@ -5,5 +5,5 @@
     "typeRoots": ["../node_modules/@types"],
     "customConditions": []
   },
-  "include": ["."]
+  "include": [".", "../scripts"]
 }

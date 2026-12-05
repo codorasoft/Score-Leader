@@ -12,6 +12,8 @@ import { Button, Card, TeamDot, Title, Waiting } from '../ui/controls.tsx'
 import { Scroll } from '../ui/Page.tsx'
 import { COLORS, TEAM_HEX } from '../ui/theme.ts'
 import { useLoad } from '../ui/useLoad.ts'
+import type { Listening } from '../voice/listening.ts'
+import { MeasurementsScreen } from './MeasurementsScreen.tsx'
 import { VoicePanel } from './VoicePanel.tsx'
 
 /** One thing is asked at a time, on the whole screen: the players fit on a small phone, and there is nothing else to hit by mistake. */
@@ -20,6 +22,7 @@ type Step =
   | { kind: 'scorer'; moment: Moment }
   | { kind: 'assist'; moment: Moment; scorerId: string }
   | { kind: 'undo'; event: MatchEvent }
+  | { kind: 'measurements' }
 
 const MATCH: Step = { kind: 'match' }
 
@@ -34,12 +37,20 @@ export function MatchScreen({ services, account, leagueId, matchId }: {
     if (!setup) throw new Error('No such match')
     return { setup, recorder: services.openMatch(account.id, setup) }
   }, [services, account.id, leagueId, matchId]))
+  const { listening } = services
+  // Listening belongs to the open match, and ends with it
+  useEffect(() => () => void listening.session.stop('match closed'), [listening])
   if (loaded.status !== 'ready') return <Scroll><Waiting loaded={loaded} /></Scroll>
   const { setup, recorder } = loaded.value
-  return <OpenMatch setup={setup} recorder={recorder} savedCount={() => services.log.waiting(account.id).length} />
+  return <OpenMatch setup={setup} recorder={recorder} listening={listening} savedCount={() => services.log.waiting(account.id).length} />
 }
 
-function OpenMatch({ setup, recorder, savedCount }: { setup: MatchSetup; recorder: MatchRecorder; savedCount: () => number }) {
+function OpenMatch({ setup, recorder, listening, savedCount }: {
+  setup: MatchSetup
+  recorder: MatchRecorder
+  listening: Listening
+  savedCount: () => number
+}) {
   const { language, t } = useLocalization()
   const state = useSyncExternalStore(recorder.subscribe, recorder.getState)
   const [step, setStep] = useState<Step>(MATCH)
@@ -93,7 +104,7 @@ function OpenMatch({ setup, recorder, savedCount }: { setup: MatchSetup; recorde
           {last && <Button label={t('match.undo')} detail={describe(last, t, nameOf)} onPress={() => setStep({ kind: 'undo', event: last })} />}
           <Timeline setup={setup} state={state} nameOf={nameOf} />
           {saved > 0 && <Text style={styles.saved}>{t(`saved.${pluralForm(language, saved)}`, { count: saved })}</Text>}
-          <VoicePanel />
+          <VoicePanel listening={listening} onMeasurements={() => setStep({ kind: 'measurements' })} />
         </Scroll>
       )
     case 'scorer':
@@ -134,6 +145,8 @@ function OpenMatch({ setup, recorder, savedCount }: { setup: MatchSetup; recorde
           </View>
         </Scroll>
       )
+    case 'measurements':
+      return <MeasurementsScreen listening={listening} onClose={() => setStep(MATCH)} />
   }
 }
 

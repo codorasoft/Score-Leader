@@ -6,7 +6,10 @@ import { openExpoSql } from './data/expoSql.ts'
 import { SqlCommandLog } from './data/sqlCommandLog.ts'
 import { MatchRecorder } from './domain/recorder.ts'
 import type { MatchSetup } from './domain/types.ts'
+import { savedLanguage, translate } from './i18n/translate.ts'
 import type { AuthGateway, CommandLog, LeagueRepository, Settings } from './ports.ts'
+import type { Listening } from './voice/listening.ts'
+import { openListening } from './voice/openListening.ts'
 
 export interface Services {
   settings: Settings
@@ -14,6 +17,8 @@ export interface Services {
   leagues: LeagueRepository
   log: CommandLog
   openMatch(accountId: string, setup: MatchSetup): MatchRecorder
+  /** Gets texts and nothing else: listening has no way to the log, the recorder or the clock of a match. */
+  listening: Listening
 }
 
 /** The one place that says which implementation the app runs on. Throws when the saved data can't be opened. */
@@ -37,6 +42,16 @@ export function openServices(): Services {
       onSaved: () => {
         deliver(accountId, log, noServer).catch((error: unknown) => console.warn('Not delivered', error))
       },
+    }),
+    listening: openListening(() => {
+      const language = savedLanguage(settings)
+      return {
+        title: translate(language, 'listen.notification.title'),
+        text: translate(language, 'listen.notification.text'),
+        pause: translate(language, 'listen.notification.pause'),
+        resume: translate(language, 'listen.notification.resume'),
+        stop: translate(language, 'listen.notification.stop'),
+      }
     }),
   }
 }

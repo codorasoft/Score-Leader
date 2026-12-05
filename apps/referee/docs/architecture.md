@@ -58,7 +58,7 @@ Two different questions stay separate: **may this account record in this league*
 | Match: own goal, cards, swap | Rules and tests built, screens planned |
 | Interception, end of period, extra time, shoot-out, result and next match | Planned |
 | Waiting and refused changes | Built: the count on the match screen. Planned: a screen of its own |
-| Voice | Built: a picture of the planned states, marked "not connected" |
+| Voice | Built: the microphone on and off, and whether sound arrives. Nothing is understood yet |
 
 **Navigation.** There is one way down, and Back goes up. The place is two ids in the settings, so an app that was killed opens on the running match.
 A question (who scored, who assisted, really undo) takes the whole screen instead of floating above the match: ten players fit on a small phone, there is nothing else to hit by
@@ -165,22 +165,25 @@ Built are the first (worded for the demo), the third and the last.
 
 ## Voice
 
-Not connected. The app has no audio library and no microphone permission. Planned:
+**Built: the microphone, and nothing that understands it.** The referee can turn it on in a match. A bar at the bottom of every screen then says that it is on and whether sound arrives, with Stop;
+on Android the recording notification says it too. Leaving the match turns it off. The sound is measured and dropped. The code came from the voice POC; what moved, what is still to come and in which order is in [one-mobile-app.md](one-mobile-app.md).
 
-| State | From the POC's `VoiceSession` (PR #91) | What the referee sees |
+| State | From `src/voice` | What the referee sees |
 | --- | --- | --- |
-| Ready | `idle` | Hold to talk |
-| Listening | `starting`, then `recording` | Red, with the level moving. Also a vibration: he looks at the pitch |
-| Interrupted | `recording` with `interrupted` or `paused` | "The phone took the microphone", and the buttons |
-| Understanding | `stopping`, then the recognizer and `voice-command` | Waiting, with Cancel. 15 seconds at most, as on the web |
-| You confirm | idle again | The action in words, the player, Confirm and Change |
-| Problem | `problem` | What to do, and the buttons stay usable |
+| Off | `idle` | "Start listening", or what has to be allowed first. Built |
+| Listening | `recording`, sound arrives | Red bar, "Sound is arriving. The app only listens." Built |
+| On, and nothing comes | `recording`, muted, quiet or paused | Orange bar that says which of them. Built |
+| Problem | `problem` | The bar says what to do. The buttons of the match stay usable. Built |
+| Hold to talk | The same session, for one sentence | Planned |
+| Understanding | Recogniser and interpreter | Planned: waiting, with Cancel. 15 seconds at most, as on the web |
+| You confirm | `idle` again | Planned: the action in words, the player, Confirm and Change |
 
-- **Where it plugs in.** The POC's `src/engine` and `src/session` move into `src/voice` here as they are. Their `onAudio` feeds a recognizer.
-  What comes out is an `Action` and goes through the same `MatchRecorder.record()` as the buttons, with the `Moment` taken when the button was pressed. Voice never gets a way of its own to the log.
-- **The recognizer is missing.** The web uses the browser's speech recognition, which React Native does not have. Candidates: the phone's own recognizer (free, its Arabic needs testing at a pitch, and it may want the microphone for itself) or a paid service (signal, cost, audio leaves the phone). This is the biggest open question of voice, not the capture.
-- **Hold to talk first.** The app is on screen, the sentence has a clear end, nobody is recorded by accident, and it costs no battery. **Continuous listening** is what the POC measures. It needs a microphone service with a notification on Android, a background mode on iOS, a way to tell the referee's commands from shouting, and an answer to what the players agree to.
-- **Always confirm.** The web app can save a clear sentence by itself. This app does not offer that. With continuous listening behind a locked screen, sentences can only become **suggestions** that wait for a tap; they are not commands and not in the log.
+- **It can't disturb the match.** `src/voice` imports nothing of the match, its storage or its clock, and a test looks after that. Its numbers go to two small text files beside the database. An error while measuring, a full disk or a library that does not load ends in a line of the log or in a message.
+  What is left is one process for everything: if the audio library crashes, the app closes. The commands are on the disk by then, as for any killed app.
+- **Voice never gets a way of its own to the log.** What will come out of a sentence is an `Action` that goes through `MatchRecorder.record()` like the buttons, with the `Moment` from when the button was pressed, and after a tap.
+- **The recogniser is missing,** and it is the biggest open question of voice. Candidates, sentences to test with and limits are in [voice-experiments.md](voice-experiments.md).
+- **Hold to talk first, always confirm.** Why, and what continuous listening would need, is in [one-mobile-app.md](one-mobile-app.md#continuous-listening-or-hold-to-talk).
+- **The measurements** open after holding the word "Voice" for three seconds and letting go. They are in the normal build because a phone test of another build would not prove anything about this one. A referee does not get there by accident, and finds only text if he does.
 
 ## Arabic first
 
@@ -228,13 +231,13 @@ Until then `referee.yml` could also run when `src/utils/**` or `src/locales/**` 
 
 ## What comes together, and when
 
-`apps/mobile` is a measuring tool, and `apps/referee` is the product's beginning. They become one app, in this folder. Each step can be merged and left alone.
+`apps/mobile` is a measuring tool, and `apps/referee` is the product's beginning. They become one app, with this one's code. How, and the order of the pull requests, is in [one-mobile-app.md](one-mobile-app.md); this table has the larger steps of the whole project. Each can be merged and left alone.
 
 | Step | What changes | Risk |
 | --- | --- | --- |
 | 1. This folder | New files only | None for the web app: its build, lint, tests and CSS leave `apps/` out |
-| 2. Finish the POC's device tests | Nothing here | Without an iPhone, nothing is known about iOS |
-| 3. Voice capture moves in | `engine/` and `session/` from the POC, its permissions and Android service. `apps/mobile` and its workflow are deleted | First native third-party code, a microphone prompt, and a store review question. Do it behind the hold button only |
+| 2. The POC's device tests | Nothing here. Done for one Android phone, see [poc/device-test-plan.md](poc/device-test-plan.md) | Without an iPhone, nothing is known about iOS |
+| 3. Voice capture moves in | **Done here**, except the last part: `apps/mobile` and its workflow go when this app has passed the same phone tests | First native third-party code, a microphone prompt, and a store review question |
 | 4. Server side of the commands | Migrations and functions from the sync design, with every league off | **The riskiest step.** The web app and commands must not both write one match; the sync design has a guard for it and switches per match |
 | 5. The app goes online | Supabase sign-in, repository and sender behind the interfaces in `src/ports.ts`. `INTERNET` comes back, so `plugins/releaseWithoutInternet.js` goes. Real app identifiers | Tokens on the phone; a wrong account sending. The log already has the account on every row |
 | 6. `packages/match-core` | Period, result and rotation rules move out of `src/utils`; the web imports them from there | Touches a live web app. Before anything moves: decide whether root lint and vitest should read `packages/` (yes) and Tailwind (no: `@source not "../packages"`), add Metro's `watchFolders`, and check that Vercel still installs only the root |
