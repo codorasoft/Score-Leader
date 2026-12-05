@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { goalAction, ownGoalAction } from '../src/domain/actions.ts'
+import { cardAction, goalAction, ownGoalAction } from '../src/domain/actions.ts'
 import { lastUndoable } from '../src/domain/match.ts'
 import { SqlCommandLog } from '../src/data/sqlCommandLog.ts'
-import { FakeTime, goal, openMatch, openSql, ownGoal, PAUSE, START, swap, undo } from './helpers.ts'
+import { FakeTime, goal, openMatch, openSql, ownGoal, PAUSE, SETUP, START, swap, undo } from './helpers.ts'
 
 function open() {
   const sql = openSql()
@@ -89,5 +89,42 @@ describe('goalAction', () => {
     assert.deepEqual(goalAction(state, 'b1'), goal('b1', undefined, 'blue'))
     assert.deepEqual(goalAction(state, 'b1'), { type: 'goal', payload: { playerId: 'b1', teamId: 'blue' } })
     assert.equal(goalAction(state, 'nobody'), null)
+  })
+})
+
+describe('cardAction', () => {
+  const card = (playerId: string, teamId: string, colour: 'yellow' | 'red', suspensionMinutes?: 2 | 3) =>
+    ({ type: 'card', payload: { playerId, teamId, card: colour, ...(suspensionMinutes && { suspensionMinutes }) } })
+
+  it('gives yellow without minutes and red with the minutes chosen, for the player\'s team now', () => {
+    const { match } = open()
+    match.record(START)
+    assert.deepEqual(cardAction(match.getState(), 'g1', 'yellow'), card('g1', 'green', 'yellow'))
+    assert.deepEqual(cardAction(match.getState(), 'b1', 'red', 3), card('b1', 'blue', 'red', 3))
+    // Minutes belong to red only, as in the web's dialog
+    assert.deepEqual(cardAction(match.getState(), 'g1', 'yellow', 2), card('g1', 'green', 'yellow'))
+    match.record(swap('g1', 'green', 'b1', 'blue'))
+    assert.deepEqual(cardAction(match.getState(), 'g1', 'red', 2), card('g1', 'blue', 'red', 2))
+    assert.equal(cardAction(match.getState(), 'nobody', 'red', 2), null)
+  })
+
+  it('is recorded once the match has started, and counts for no score', () => {
+    const { match } = open()
+    match.record(START)
+    assert.equal(match.record(cardAction(match.getState(), 'g1', 'red', 2)!), null)
+    assert.equal(match.record(cardAction(match.getState(), 'b1', 'yellow')!), null)
+    assert.deepEqual(match.getState().score, { green: 0, blue: 0 })
+    assert.equal(lastUndoable(match.getState())?.type, 'card')
+  })
+
+  it('is refused before Start, for a waiting player, and in a league without cards, and nothing is saved', () => {
+    const { sql, time, match } = open()
+    assert.equal(match.record(cardAction(match.getState(), 'g1', 'yellow')!), 'clock_not_running')
+    match.record(START)
+    assert.equal(match.record(cardAction(match.getState(), 'y1', 'red', 2)!), 'player_not_playing')
+    const noCards = openMatch(openSql(), time, { setup: { ...SETUP, features: { cards: false, swaps: true } } })
+    noCards.record(START)
+    assert.equal(noCards.record(cardAction(noCards.getState(), 'g1', 'yellow')!), 'feature_off')
+    assert.equal(new SqlCommandLog(sql).read('a1', 'm1').filter((command) => command.type === 'card').length, 0)
   })
 })
