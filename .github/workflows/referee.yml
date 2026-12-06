@@ -75,7 +75,8 @@ jobs:
 
       # The native builds take about ten minutes each. The app's own code is all TypeScript, so a pull request that only touches
       # that code, its tests or the documents cannot break them. Anything else in this folder, files nobody has thought of included, counts.
-      # On main everything in this folder counts. A change of the web app alone never does.
+      # On main everything in this folder counts. A change of the web app alone never does, and neither does one of packages/core:
+      # it is TypeScript like src, and the check job's tests and its Metro bundle step below cover it.
       - name: Are the native builds needed?
         id: changes
         env:
