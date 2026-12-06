@@ -1,9 +1,10 @@
 import { registerHooks } from 'node:module'
 
 // The web app's own files, loaded as they are. Its imports have no file ending, which Vite adds and Node does not.
+// Only a relative import whose last part has no dot gets one: packages/core writes its endings out (`./types.ts`).
 registerHooks({
   resolve: (specifier, context, next) =>
-    next(/^\.{1,2}\/.*\/?\w+$/.test(specifier) && context.parentURL?.includes('/src/') && !context.parentURL.includes('/apps/')
+    next(/^\.{1,2}\/(?:[^/]*\/)*[^./]+$/.test(specifier) && context.parentURL?.includes('/src/') && !context.parentURL.includes('/apps/')
       ? `${specifier}.ts`
       : specifier, context),
 })

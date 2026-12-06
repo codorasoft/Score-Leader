@@ -2,32 +2,13 @@
 // sent straight away when possible, otherwise kept on the phone and sent in order later.
 
 import { OUTBOX_KEY as KEY, parseChanges, refusedKey } from './savedChanges'
+import type { OutboxOp, Origin } from '../../packages/core/src/ops'
+
+// The changes themselves (OutboxOp), whose they are (Origin) and what the coach is told about them (About) are
+// defined with the rules that build them, in packages/core. Re-exported so every existing import stays as it is.
+export type { About, Origin, OutboxOp } from '../../packages/core/src/ops'
 
 type Row = Record<string, unknown>
-
-// Whose change it is, and in which league. Only the league's owner can change it (the security
-// rules), and a league never gets another owner, so the league on the screen says who that is: at
-// once, offline, with an expired login, and even just after another tab signed in as someone else.
-export interface Origin { owner?: string; league?: string; about?: About }
-
-// What the match screen knew when the change was made. If the server refuses it, the coach is told
-// which one it was with this: by then the match or the player may be gone.
-export interface About {
-  match: string
-  number: number
-  at: string
-  // Of the players in it, by id
-  names: Record<string, string>
-  // The event an undo takes back
-  undone?: Row
-}
-
-// Without an owner: saved by an app version from before changes had one (see claim)
-export type OutboxOp = (
-  | { id: string; kind: 'insert'; table: string; row: Row }
-  | { id: string; kind: 'update'; table: string; values: Row; match: Row }
-  | { id: string; kind: 'delete'; table: string; match: Row }
-) & { dependsOn?: string } & Origin
 
 // An action the server refused: the change it refused and those that depended on it. Kept on this
 // phone for its account until the coach has seen it. Never sent again: its score or clock can be old

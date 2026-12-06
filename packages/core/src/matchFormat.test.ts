@@ -1,4 +1,4 @@
-import { PRESETS, DEFAULT_FORMAT, presetName, periodsFor, periodLabelKey, periodLength, totalSeconds, periodAfter, nextStep, periodSecondsAtStart } from './matchFormat'
+import { PRESETS, DEFAULT_FORMAT, presetName, periodsFor, periodLabelKey, periodLength, totalSeconds, periodAfter, nextStep, periodSecondsAtStart } from './matchFormat.ts'
 const m = (o: Partial<Parameters<typeof nextStep>[1]> = {}) => ({ period: 1, period_seconds: [], team1_score: 0, team2_score: 0, timer_status: 'running' as const, status: 'active' as const, ...o })
 
 it('DEFAULT_FORMAT is Quick: 1 × 7 min, limit 2, no extra time, no penalties, stay', () =>

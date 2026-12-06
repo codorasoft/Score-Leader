@@ -1,4 +1,4 @@
-import { formatMatchClock, eventClockSeconds, canRecordEvents, finishedMatchFields } from './matchClock'
+import { formatMatchClock, eventClockSeconds, canRecordEvents, finishedMatchFields } from './matchClock.ts'
 
 describe('formatMatchClock', () => {
   it('caps at the given period length', () => { expect(formatMatchClock(650, 600)).toBe('10:00 +00:50'); expect(formatMatchClock(650)).toBe('07:00 +03:50') })

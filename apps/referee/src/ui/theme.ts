@@ -1,14 +1,5 @@
-import type { TeamColor } from '../domain/types.ts'
-
-/** The web app's colours (src/index.css and src/lib/teamColors.ts). */
-export const TEAM_HEX: Record<TeamColor, string> = {
-  green: '#22c55e',
-  blue: '#3b82f6',
-  yellow: '#facc15',
-  orange: '#f97316',
-  purple: '#a855f7',
-  white: '#f3f4f6',
-}
+/** The web app's team colours, from the shared rules (packages/core). */
+export { TEAM_HEX } from '../../../../packages/core/src/teamColors.ts'
 
 export const COLORS = {
   page: '#0b1220',

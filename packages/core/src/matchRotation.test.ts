@@ -1,6 +1,6 @@
-import { resolveMatch, decideResult, drawGoesToPenalties, setupFirstMatch, nextMatchToStart, matchRowFields } from './matchRotation'
-import { PRESETS } from './matchFormat'
-import type { Match, Team, TeamColor } from '../lib/types'
+import { resolveMatch, decideResult, drawGoesToPenalties, setupFirstMatch, nextMatchToStart, matchRowFields } from './matchRotation.ts'
+import { PRESETS } from './matchFormat.ts'
+import type { Match, Team, TeamColor } from './types.ts'
 
 const base = (o: Partial<Match> = {}): Match => ({
   league_id: 'L', id: 'm1', session_id: 's1', match_number: 1,
