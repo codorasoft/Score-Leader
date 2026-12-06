@@ -1,9 +1,2 @@
-// Fisher–Yates: every order is equally likely (sorting with a random comparator is not)
-export const shuffle = <T,>(items: readonly T[]): T[] => {
-  const arr = [...items]
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[arr[i], arr[j]] = [arr[j], arr[i]]
-  }
-  return arr
-}
+// Moved to packages/core, shared by the web app and the mobile app. This path stays so existing imports keep working.
+export * from '../../packages/core/src/shuffle'

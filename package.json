@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && npm run lint && vite build",
-    "typecheck": "tsc -b && tsc -p tsconfig.scripts.json",
+    "typecheck": "tsc -b && tsc -p tsconfig.scripts.json && tsc -p packages/core",
     "lint": "oxlint --deny-warnings --ignore-pattern \"apps/**\"",
     "preview": "vite preview",
     "test": "vitest run",

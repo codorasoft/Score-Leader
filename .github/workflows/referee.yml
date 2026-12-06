@@ -9,6 +9,8 @@ on:
     paths: &paths
       - 'apps/referee/**'
       - '.github/workflows/referee.yml'
+      # The shared rules: the app imports and bundles them (metro.config.js), so a change there is a change of the app
+      - 'packages/core/**'
       # The web app's rules, words and voice commands that this app's tests load and compare with (tests/webRules.ts, webParity.check.ts
       # and voiceScore.check.ts), and what those files import. A change there can make the two apps disagree, so the quick job runs;
       # the native builds don't. A test that loads another web file needs its path here.

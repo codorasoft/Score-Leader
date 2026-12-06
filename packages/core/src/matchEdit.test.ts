@@ -1,5 +1,5 @@
-import { recomputeResult, findLastUndoable } from './matchEdit'
-import { PRESETS } from './matchFormat'
+import { recomputeResult, findLastUndoable } from './matchEdit.ts'
+import { PRESETS } from './matchFormat.ts'
 
 describe('findLastUndoable', () => {
   const ev = (id: string, event_type: string, created_at: string) => ({ id, event_type, created_at }) as never
@@ -114,7 +114,7 @@ it('knockout: a level match with a saved shoot-out score stays decided on penalt
   expect(recomputeResult(shootOut, [goal('red'), goal('blue')], PRESETS.knockout).draw_resolved_by).toBe('penalties')
 })
 
-import { undoAllowed } from './matchEdit'
+import { undoAllowed } from './matchEdit.ts'
 
 describe('undoAllowed', () => {
   const on = { cards: true, swaps: true }
@@ -131,7 +131,7 @@ describe('undoAllowed', () => {
 
 describe('own goals', () => {
   it('count for the team in their team_id, and can be undone', async () => {
-    const { scoreFromGoals } = await import('./matchEdit')
+    const { scoreFromGoals } = await import('./matchEdit.ts')
     const events = [
       { event_type: 'goal', team_id: 'A' },
       { event_type: 'own_goal', team_id: 'B' },
