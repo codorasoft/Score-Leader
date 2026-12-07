@@ -1,7 +1,9 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import { vi } from 'vitest'
 import { CardDialog } from './CardDialog'
+import i18n from 'i18next'
 import type { Player, Team } from '../lib/types'
+import { inArabic } from '../test/arabic'
 
 const mockTeams: { team: Team; players: Player[] }[] = [
   {
@@ -45,4 +47,25 @@ it('shows team group headers for player selection', () => {
   render(<CardDialog teams={mockTeams} onConfirm={vi.fn()} onClose={vi.fn()} />)
   expect(screen.getByText('Green Team')).toBeInTheDocument()
   expect(screen.getByText('Blue Team')).toBeInTheDocument()
+})
+
+it('says the minutes in correct Arabic: دقيقتان and 3 دقائق, not "2 دقيقة"', async () => {
+  await inArabic(() => {
+    render(<CardDialog teams={mockTeams} onConfirm={vi.fn()} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByText('Player 1'))
+    fireEvent.click(screen.getByText('حمراء'))
+    expect(screen.getByRole('button', { name: 'دقيقتان' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '3 دقائق' })).toBeInTheDocument()
+    expect(screen.queryByText('2 دقيقة')).not.toBeInTheDocument()
+  })
+})
+
+it('follows Arabic number agreement for any count of minutes, and English stays "N min"', async () => {
+  await inArabic(() => {
+    const ar = i18n.getFixedT('ar')
+    expect([1, 2, 3, 10, 11, 99, 100, 103].map((count) => ar('card.min', { count }))).toEqual([
+      'دقيقة واحدة', 'دقيقتان', '3 دقائق', '10 دقائق', '11 دقيقة', '99 دقيقة', '100 دقيقة', '103 دقائق',
+    ])
+  })
+  expect([1, 2, 3].map((count) => i18n.t('card.min', { count }))).toEqual(['1 min', '2 min', '3 min'])
 })

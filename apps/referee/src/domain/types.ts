@@ -35,7 +35,11 @@ export type Action =
   | { type: 'clock_pause'; payload: Record<string, never> }
   | { type: 'goal'; payload: { playerId: string; teamId: string; assistId?: string } }
   | { type: 'own_goal'; payload: { playerId: string; teamId: string } }
-  | { type: 'card'; payload: { playerId: string; teamId: string; card: 'yellow' | 'red'; suspensionMinutes?: 2 | 3 } }
+  /**
+   * suspensionStartedAt: server time (ISO 8601) of the confirm of a red card, when its suspension starts, as the web's
+   * `suspension_started_at`. Commands saved before it existed have none: their suspension counts from `occurredAt`.
+   */
+  | { type: 'card'; payload: { playerId: string; teamId: string; card: 'yellow' | 'red'; suspensionMinutes?: 2 | 3; suspensionStartedAt?: string } }
   /** Two players of different teams change places. teamA and teamB are the teams they leave. */
   | { type: 'swap'; payload: { playerA: string; teamA: string; playerB: string; teamB: string } }
   /** The command it takes back. The event a command makes has the same id. */

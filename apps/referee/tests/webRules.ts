@@ -20,6 +20,7 @@ export interface WebEvent {
   related_event_id: string | null
   elapsed_seconds: number
   suspension_minutes: number | null
+  suspension_started_at: string | null
 }
 export interface WebState {
   match: { id: string; team1_id: string; team2_id: string; period: number; team1_score: number; team2_score: number }
