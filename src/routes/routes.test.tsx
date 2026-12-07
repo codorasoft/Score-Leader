@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   infoFails: false,
   infoById: null as unknown,
   sessionRow: null as unknown,
+  votePage: null as unknown,
 }))
 const { stub } = vi.hoisted(() => ({ stub: (name: string) => ({ default: () => name }) }))
 
@@ -47,7 +48,7 @@ vi.mock('../lib/tenancy', () => ({
 }))
 vi.mock('../lib/supabase', () => {
   const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: h.sessionRow }) }
-  return { supabase: { from: () => chain } }
+  return { supabase: { from: () => chain, rpc: async () => ({ data: h.votePage, error: null }) } }
 })
 
 vi.mock('../pages/admin/PlayersPage', () => stub('PlayersPage'))
@@ -110,6 +111,7 @@ beforeEach(() => {
   h.infoFails = false
   h.infoById = info()
   h.sessionRow = null
+  h.votePage = null
   vi.mocked(fetchMyLeagues).mockClear()
   vi.mocked(fetchLeagueInfoById).mockClear()
 })
@@ -360,10 +362,16 @@ describe('session links', () => {
     renderAt('/s/tok')
     expect(await screen.findByText('League not available')).toBeInTheDocument()
   })
-  it('/s/vote/:voteToken renders the vote page inside its league, from one request', async () => {
-    h.sessionRow = { league_id: 'id-eagles', league_directory: info() }
+  it('/s/vote/:voteToken renders the vote page inside the league of the vote its token finds', async () => {
+    h.votePage = { id: 'v1', league_id: 'id-eagles', status: 'open', nominees: [], voted: false }
+    h.infoById = info()
     renderAt('/s/vote/v1')
     expect(await screen.findByText('VotePage')).toBeInTheDocument()
+    expect(fetchLeagueInfoById).toHaveBeenCalledWith('id-eagles')
+  })
+  it('/s/vote/:voteToken with an unknown token shows League not available', async () => {
+    renderAt('/s/vote/missing')
+    expect(await screen.findByText('League not available')).toBeInTheDocument()
     expect(fetchLeagueInfoById).not.toHaveBeenCalled()
   })
   it('unknown token shows League not available', async () => {
