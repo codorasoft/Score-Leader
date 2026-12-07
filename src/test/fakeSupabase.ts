@@ -283,6 +283,14 @@ const DB_FUNCTIONS: Record<string, (a: Args) => unknown> = {
     Object.assign(session, { status: 'draft', draft_teams: a.p_draft_teams })
     return true
   },
+  // Owner reset (supabase/migrations/20261207000003_reset_vote.sql): a new link and no ballots; null when the vote is not open
+  reset_vote: (a) => {
+    const v = rows('award_votes').find((x) => x.id === a.p_vote_id && x.status === 'open')
+    if (!v) return null
+    v.vote_token = `reset-${db.nextId++}`
+    db.tables.award_vote_entries = rows('award_vote_entries').filter((e) => e.award_vote_id !== v.id)
+    return v.vote_token
+  },
   finish_match: (a) => {
     const match = rows('matches').find((m) => m.id === a.p_match_id)
     if (!match) throw { message: 'match not found' }
