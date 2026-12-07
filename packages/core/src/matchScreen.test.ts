@@ -1,5 +1,5 @@
-import { PRESETS } from './matchFormat'
-import { matchScreen, type ScreenMatch } from './matchScreen'
+import { PRESETS } from './matchFormat.ts'
+import { matchScreen, type ScreenMatch } from './matchScreen.ts'
 
 const m = (o: Partial<ScreenMatch> = {}): ScreenMatch => ({
   period: 1, period_seconds: [], team1_score: 0, team2_score: 0, timer_status: 'running', status: 'active', ...o,

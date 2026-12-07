@@ -18,8 +18,8 @@ export function elapsedAt(clock: MatchClock, now: number): number {
   return clock.elapsedSeconds + Math.max(0, Math.floor((now - clock.startedAt) / 1000))
 }
 
-export const formatDuration = (seconds: number): string =>
-  `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+/** mm:ss, the web app's own function (packages/core). */
+export { formatDuration } from '../../../../packages/core/src/matchClock.ts'
 
 /** Past the period's length the clock stands still and the rest is added time. */
 export function splitAddedTime(elapsed: number, periodSeconds: number): { regular: number; added: number } {

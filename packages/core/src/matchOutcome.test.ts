@@ -1,5 +1,5 @@
-import { describeOutcome } from './matchOutcome'
-import { PRESETS } from './matchFormat'
+import { describeOutcome } from './matchOutcome.ts'
+import { PRESETS } from './matchFormat.ts'
 
 const base = {
   team1_id: 'red', team2_id: 'blue',

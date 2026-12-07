@@ -1,0 +1,7 @@
+{
+  "name": "@score-leader/core",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Score Leader's business rules, shared by the web app and the mobile app. Pure TypeScript: no React, no DOM, no Supabase, no dependencies.",
+  "type": "module"
+}
