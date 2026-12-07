@@ -48,7 +48,11 @@ export const ar: Record<keyof typeof en, string> = {
   'card.yellow': 'صفراء',
   'card.red': 'حمراء',
   'card.suspensionLabel': 'مدة الإيقاف:',
-  'card.min': '{{count}} دقيقة',
+  'card.min.one': 'دقيقة واحدة',
+  'card.min.two': 'دقيقتان',
+  'card.min.few': '{{count}} دقائق',
+  'card.min.many': '{{count}} دقيقة',
+  'card.min.other': '{{count}} دقيقة',
   'match.suspended': 'موقوف',
   'common.returnNow': 'عُد الآن',
 

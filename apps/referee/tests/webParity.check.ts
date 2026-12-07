@@ -4,9 +4,11 @@ import { describe, it } from 'node:test'
 import { elapsedAt, formatDuration } from '../src/domain/clock.ts'
 import { cardAction } from '../src/domain/actions.ts'
 import { lastUndoable, type MatchEvent } from '../src/domain/match.ts'
+import { openSuspensions, suspensionStart } from '../src/domain/suspensions.ts'
 import type { Action } from '../src/domain/types.ts'
 import { ar } from '../src/i18n/ar.ts'
 import { en } from '../src/i18n/en.ts'
+import { pluralForm, translate } from '../src/i18n/translate.ts'
 import { TEAM_HEX } from '../src/ui/theme.ts'
 import { FakeTime, goal, newId, openMatch, openSql, ownGoal, SETUP, START, swap, undo } from './helpers.ts'
 import * as web from './webRules.ts'
@@ -120,17 +122,22 @@ describe('the same taps in the web app and here', () => {
     for (const kind of ['goal', 'assisted', 'own', 'card', 'swap', 'undo']) assert.ok((counts[kind] ?? 0) > 100, kind)
   })
 
-  it('give the same card rows for every player on the pitch: yellow, and red with 2 or 3 minutes', () => {
+  it('give the same card rows for every player on the pitch: yellow, and red with 2 or 3 minutes, started at the confirm', () => {
     for (const [playerId, teamId] of Object.entries(SETUP.lineup).filter(([, team]) => team !== 'yellow')) {
       for (const [colour, minutes] of [['yellow', null], ['red', 2], ['red', 3]] as const) {
         const time = new FakeTime()
         const ours = openMatch(openSql(), time)
         ours.record(START)
         time.pass(75)
-        assert.equal(ours.record(cardAction(ours.getState(), playerId, colour, minutes ?? undefined)!), null)
+        // The tap on Card, then 35 seconds in the questions before the confirm, as in the emulator run
+        const tap = ours.moment()
+        time.pass(35)
+        const confirm = new Date(time.now()).toISOString()
+        const action = cardAction(ours.getState(), playerId, colour, minutes ?? undefined, colour === 'red' ? confirm : undefined)!
+        assert.equal(ours.record(action, tap), null)
         const theirs = web.overlayPending(web.cardOps({
           match: { id: 'm1', team1_id: 'green', team2_id: 'blue', period: 1, team1_score: 0, team2_score: 0 },
-          clock: { elapsed_seconds: 75, minute: 1 }, newId, now: new Date(time.now()).toISOString(),
+          clock: { elapsed_seconds: 75, minute: 1 }, newId, now: confirm,
           playerId, teamId, cardType: `${colour}_card`, suspensionMinutes: minutes,
         }), {
           match: { id: 'm1', team1_id: 'green', team2_id: 'blue', period: 1, team1_score: 0, team2_score: 0 },
@@ -144,6 +151,12 @@ describe('the same taps in the web app and here', () => {
           where,
         )
         assert.deepEqual(ours.getState().score, { green: theirs.match.team1_score, blue: theirs.match.team2_score }, where)
+        // The web's suspension_started_at is the confirm, and so is ours; the full time is left at the confirm
+        const [card] = ours.getState().events
+        assert.ok(card?.type === 'card', where)
+        const started = theirs.events[0]?.suspension_started_at ?? null
+        assert.equal(colour === 'red' ? new Date(suspensionStart(card)).toISOString() : null, started, where)
+        assert.deepEqual(openSuspensions(ours.getState(), time.now()).map((s) => s.remainingSeconds), colour === 'red' ? [minutes * 60] : [], where)
       }
     }
   })
@@ -184,4 +197,39 @@ it('uses the web app’s words wherever both have the key', () => {
     }
     assert.ok(shared >= 40, `${shared} shared keys`)
   }
+})
+
+it('says counted words as the web app does, plural form by plural form, for any count', () => {
+  // i18next looks for `key_<form>` and else `key`. Ours are `key.<form>`, chosen by pluralForm.
+  const forms = ['one', 'two', 'few', 'many', 'other'] as const
+  const bases = new Set(Object.keys(en).flatMap((key) => {
+    const [, base, form] = key.match(/^(.*)\.(\w+)$/) ?? []
+    return base && forms.includes(form as (typeof forms)[number]) ? [base] : []
+  }))
+  let compared = 0
+  for (const language of ['ar', 'en'] as const) {
+    const locale: unknown = JSON.parse(readFileSync(new URL(`../../../src/locales/${language}.json`, import.meta.url), 'utf8'))
+    const rules = new Intl.PluralRules(language)
+    for (const base of bases) {
+      const parts = base.split('.')
+      const parent = parts.slice(0, -1).reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], locale) as
+        Record<string, unknown> | undefined
+      const last = parts.at(-1) ?? ''
+      const theirs = (form: string) => {
+        const text = parent?.[`${last}_${form}`] ?? parent?.[last]
+        return typeof text === 'string' ? text : undefined
+      }
+      if (!forms.some((form) => theirs(form))) continue
+      for (let count = 1; count <= 120; count++) {
+        const form = pluralForm(language, count)
+        const key = `${base}.${form}` as keyof typeof en
+        // Without the marks that keep a value in the other script together
+        const mine = translate(language, key, { count }).replace(/[⁨⁩]/g, '')
+        assert.equal(mine, theirs(rules.select(count))?.replaceAll('{{count}}', String(count)), `${language} ${base} ${count}`)
+        compared++
+      }
+    }
+  }
+  // card.min in both languages: 2 × 120
+  assert.ok(compared >= 240, `${compared} compared`)
 })

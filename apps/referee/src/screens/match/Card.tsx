@@ -2,6 +2,7 @@ import { Text, View } from 'react-native'
 import type { MatchState } from '../../domain/match.ts'
 import type { MatchSetup, Team } from '../../domain/types.ts'
 import { useLocalization } from '../../i18n/context.ts'
+import { pluralForm } from '../../i18n/translate.ts'
 import { Button, TeamDot, Title } from '../../ui/controls.tsx'
 import { Scroll } from '../../ui/Page.tsx'
 import { PlayerButtons, ProblemAlert, type Problem } from './parts.tsx'
@@ -57,7 +58,7 @@ export function CardMinutes({ name, team, problem, onPick, onBack, onCancel }: {
   onBack: () => void
   onCancel: () => void
 }) {
-  const { t } = useLocalization()
+  const { t, language } = useLocalization()
   return (
     <Scroll key="cardMinutes">
       <Title>{t('card.suspension')}</Title>
@@ -66,7 +67,7 @@ export function CardMinutes({ name, team, problem, onPick, onBack, onCancel }: {
       <ProblemAlert problem={problem} />
       <View style={styles.row}>
         {([2, 3] as const).map((minutes) => (
-          <Button key={minutes} big style={styles.half} tone="danger" label={t('card.min', { count: minutes })} onPress={() => onPick(minutes)} />
+          <Button key={minutes} big style={styles.half} tone="danger" label={t(`card.min.${pluralForm(language, minutes)}`, { count: minutes })} onPress={() => onPick(minutes)} />
         ))}
       </View>
       <BackOrCancel onBack={onBack} onCancel={onCancel} />

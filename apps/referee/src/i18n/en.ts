@@ -47,7 +47,11 @@ export const en = {
   'card.yellow': 'Yellow',
   'card.red': 'Red',
   'card.suspensionLabel': 'Suspension duration:',
-  'card.min': '{{count}} min',
+  'card.min.one': '1 min',
+  'card.min.two': '2 min',
+  'card.min.few': '{{count}} min',
+  'card.min.many': '{{count}} min',
+  'card.min.other': '{{count}} min',
   'match.suspended': 'Suspended',
   'common.returnNow': 'RETURN NOW',
 

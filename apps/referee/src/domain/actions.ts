@@ -18,10 +18,18 @@ export function ownGoalAction(state: MatchState, playerId: string): Action | nul
 
 /**
  * A card for this player, for the team he is in now. Minutes only with a red card, as the web's card dialog asks them.
+ * suspensionStartedAt, also only with red, is the server time of the confirm: the suspension starts then, as on the web,
+ * however long the questions took. The card's own moment stays the tap on Card.
  * Null when he is in no team. Whether he is playing, and whether the league has cards, is for the recorder to decide.
  */
-export function cardAction(state: MatchState, playerId: string, card: 'yellow' | 'red', suspensionMinutes?: 2 | 3): Action | null {
+export function cardAction(
+  state: MatchState, playerId: string, card: 'yellow' | 'red', suspensionMinutes?: 2 | 3, suspensionStartedAt?: string,
+): Action | null {
   const teamId = state.lineup[playerId]
   if (!teamId) return null
-  return { type: 'card', payload: { playerId, teamId, card, ...(card === 'red' && suspensionMinutes && { suspensionMinutes }) } }
+  const red = card === 'red'
+  return {
+    type: 'card',
+    payload: { playerId, teamId, card, ...(red && suspensionMinutes && { suspensionMinutes }), ...(red && suspensionStartedAt && { suspensionStartedAt }) },
+  }
 }

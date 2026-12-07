@@ -108,6 +108,17 @@ describe('cardAction', () => {
     assert.equal(cardAction(match.getState(), 'nobody', 'red', 2), null)
   })
 
+  it('gives red the confirm time when there is one, and never yellow, as the web\'s suspension_started_at', () => {
+    const { match } = open()
+    match.record(START)
+    const at = '2026-12-04T17:00:35.000Z'
+    assert.deepEqual(cardAction(match.getState(), 'b1', 'red', 3, at),
+      { type: 'card', payload: { playerId: 'b1', teamId: 'blue', card: 'red', suspensionMinutes: 3, suspensionStartedAt: at } })
+    assert.deepEqual(cardAction(match.getState(), 'g1', 'yellow', undefined, at), card('g1', 'green', 'yellow'))
+    // Without one, the command is the shape earlier versions saved
+    assert.deepEqual(cardAction(match.getState(), 'b1', 'red', 3), card('b1', 'blue', 'red', 3))
+  })
+
   it('is recorded once the match has started, and counts for no score', () => {
     const { match } = open()
     match.record(START)

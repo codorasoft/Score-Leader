@@ -83,7 +83,8 @@ function OpenMatch({ setup, recorder, listening, savedCount }: {
   }
 
   const recordCard = (moment: Moment, playerId: string, card: 'yellow' | 'red', minutes?: 2 | 3) => {
-    const action = cardAction(state, playerId, card, minutes)
+    // The card keeps the moment of the tap on Card; a red card's suspension starts now, at the confirm, as on the web.
+    const action = cardAction(state, playerId, card, minutes, card === 'red' ? new Date(recorder.now()).toISOString() : undefined)
     if (action) record(action, moment)
   }
 
