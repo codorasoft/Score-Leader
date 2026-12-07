@@ -44,7 +44,7 @@ interface Board { id: string; name: string; updated_at: string }
 interface HomeData { live: LiveState; teams: Team[]; todo: TodoItem[]; board: Board | null; today: TodayRow[] }
 type Count = { count: number }[]
 interface OpenSession extends Pick<Session, 'period_count' | 'period_minutes' | 'extra_time_minutes' | 'penalties' | 'goal_limit' | 'draw_rule'> { id: string; status: Session['status']; matches: Match[]; teams: Team[]; session_players: Count }
-interface VoteRow { id: string; award_type: AwardVote['award_type']; session_id: string; award_vote_entries: Count }
+interface VoteRow { id: string; award_type: AwardVote['award_type']; session_id: string; award_vote_entries: { id: string }[] }
 
 const todayString = () => format(new Date(), 'yyyy-MM-dd')
 
@@ -71,8 +71,9 @@ export default function HomePage() {
         supabase.from('sessions').select('*').eq('league_id', forLeague).order('date', { ascending: false }),
         // What the live card needs, for unfinished sessions only, so old history is not downloaded
         supabase.from('sessions').select('id, status, period_count, period_minutes, extra_time_minutes, penalties, goal_limit, draw_rule, matches(*), teams(*), session_players(count)').eq('league_id', forLeague).neq('status', 'completed'),
+        // Ballots are counted here, not by the database: the coach may read each ballot's id but not its voter id
         voting
-          ? supabase.from('award_votes').select('id, award_type, session_id, award_vote_entries(count)').eq('league_id', forLeague).eq('status', 'open')
+          ? supabase.from('award_votes').select('id, award_type, session_id, award_vote_entries(id)').eq('league_id', forLeague).eq('status', 'open')
           : Promise.resolve({ data: [] }),
         photos
           ? supabase.from('players').select('id', { count: 'exact', head: true }).eq('league_id', forLeague).eq('is_active', true).eq('is_guest', false).is('photo_url', null)
@@ -90,7 +91,7 @@ export default function HomePage() {
       const openVotes = (voteRes.data ?? []) as VoteRow[]
       const dateOf = (id: string) => sessions.find((s) => s.id === id)?.date ?? ''
       const votes: OpenVote[] = openVotes.map((v) => ({
-        id: v.id, sessionId: v.session_id, sessionDate: dateOf(v.session_id), awardType: v.award_type, votes: v.award_vote_entries[0]?.count ?? 0,
+        id: v.id, sessionId: v.session_id, sessionDate: dateOf(v.session_id), awardType: v.award_type, votes: v.award_vote_entries.length,
       }))
       const draftsWithPlayers = open.filter((s) => s.status === 'draft' && (s.session_players[0]?.count ?? 0) > 0).map((s) => s.id)
       setData({
