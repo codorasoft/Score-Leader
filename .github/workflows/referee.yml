@@ -194,16 +194,6 @@ jobs:
           npx expo prebuild --platform ios --no-install
           echo "PROJECT=$(basename ios/*.xcodeproj .xcodeproj)" | tee -a "$GITHUB_ENV"
 
-      # What the pods download (React Native's prebuilt parts, boost), not the Pods folder itself, which the next step writes
-      - name: Cache the downloads of the pods
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/Library/Caches/CocoaPods
-            ~/Library/Caches/ReactNative
-          key: pods-${{ runner.os }}-${{ hashFiles('apps/referee/package-lock.json') }}
-          restore-keys: pods-${{ runner.os }}-
-
       - name: Install the pods
         working-directory: apps/referee/ios
         run: pod install
