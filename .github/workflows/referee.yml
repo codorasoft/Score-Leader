@@ -128,7 +128,8 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-          # The android folder is made by the prebuild below, so the key can't come from its files; the lock file decides the versions
+          # The android folder is made by the prebuild below, so the key can't come from its files; the lock file decides the versions.
+          # About 1.2 GB, saved once per version of the lock file (a hit is never saved again); the repository's cache space is 10 GB
           cache-dependency-path: apps/referee/package-lock.json
 
       - name: Install dependencies
