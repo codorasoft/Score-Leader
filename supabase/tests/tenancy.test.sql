@@ -1827,5 +1827,52 @@ SELECT pg_temp.expect(public.cast_vote('tenancy-fn-open', '10000000-0000-4000-80
 SELECT pg_temp.expect((public.vote_page('tenancy-fn-open', '10000000-0000-4000-8000-000000000009')->>'voted')::boolean, 'and see that they voted through vote_page');
 RESET role;
 
+-- ===== The coach's reset: a new link, no ballots, the old link dead (A's vote ...0031 holds one ballot, from voter ...09)
+
+-- Only the coach: visitors cannot call it, another admin changes nothing, a closed vote cannot be reset
+SELECT pg_temp.act_as(NULL);
+SELECT pg_temp.expect_error($sql$SELECT public.reset_vote('aaaaaaaa-0000-4000-8000-000000000031')$sql$, 'permission denied');
+RESET role;
+SELECT pg_temp.act_as('bbbbbbbb-0000-4000-8000-000000000001');
+SELECT pg_temp.expect(public.reset_vote('aaaaaaaa-0000-4000-8000-000000000031') IS NULL, 'another admin cannot reset A''s vote');
+RESET role;
+SELECT pg_temp.expect(
+  (SELECT vote_token = 'tenancy-fn-open' FROM public.award_votes WHERE id = 'aaaaaaaa-0000-4000-8000-000000000031')
+  AND (SELECT count(*) = 1 FROM public.award_vote_entries WHERE award_vote_id = 'aaaaaaaa-0000-4000-8000-000000000031'),
+  'and nothing changed');
+SELECT pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000001');
+SELECT pg_temp.expect(public.reset_vote('aaaaaaaa-0000-4000-8000-000000000032') IS NULL, 'a closed vote cannot be reset');
+
+-- The coach resets their own open vote
+SELECT set_config('test.reset_token', public.reset_vote('aaaaaaaa-0000-4000-8000-000000000031'), true);
+RESET role;
+SELECT pg_temp.expect(
+  length(current_setting('test.reset_token')) = 12 AND current_setting('test.reset_token') <> 'tenancy-fn-open'
+  AND (SELECT vote_token = current_setting('test.reset_token') FROM public.award_votes WHERE id = 'aaaaaaaa-0000-4000-8000-000000000031'),
+  'the reset gives the vote a new 12 character token');
+SELECT pg_temp.expect(
+  (SELECT count(*) = 0 FROM public.award_vote_entries WHERE award_vote_id = 'aaaaaaaa-0000-4000-8000-000000000031'),
+  'the previous round''s ballots are gone');
+SELECT pg_temp.expect(
+  (SELECT count(*) = 2 FROM public.award_vote_nominations WHERE award_vote_id = 'aaaaaaaa-0000-4000-8000-000000000031'),
+  'the nominees are kept');
+
+-- Visitors: the old link is dead, the new one opens a vote nobody has voted in, and a voter id may vote again once
+SELECT pg_temp.act_as(NULL);
+SELECT pg_temp.expect(public.vote_page('tenancy-fn-open', '10000000-0000-4000-8000-000000000009') IS NULL, 'the old link no longer opens the vote');
+SELECT pg_temp.expect(public.cast_vote('tenancy-fn-open', '10000000-0000-4000-8000-000000000009', 'aaaaaaaa-0000-4000-8000-000000000003') = 'not_found', 'the old link takes no ballot');
+SELECT pg_temp.expect(
+  public.vote_page(current_setting('test.reset_token'), '10000000-0000-4000-8000-000000000009')->>'status' = 'open'
+  AND (public.vote_page(current_setting('test.reset_token'), '10000000-0000-4000-8000-000000000009')->>'voted')::boolean = false,
+  'the new link opens the vote, and the earlier voter has not voted in the new round');
+SELECT pg_temp.expect(public.cast_vote(current_setting('test.reset_token'), '10000000-0000-4000-8000-000000000009', 'aaaaaaaa-0000-4000-8000-000000000003') = 'saved', 'the same voter id can vote again in the new round');
+SELECT pg_temp.expect(public.cast_vote(current_setting('test.reset_token'), '10000000-0000-4000-8000-000000000009', 'aaaaaaaa-0000-4000-8000-000000000004') = 'already', 'but only once');
+RESET role;
+
+-- The tally the coach reads (choices only) counts the new round only
+SELECT pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000001');
+SELECT pg_temp.expect((SELECT count(*) = 1 FROM public.award_vote_entries WHERE award_vote_id = 'aaaaaaaa-0000-4000-8000-000000000031'), 'the coach sees one ballot in the new round');
+RESET role;
+
 -- Later tests go above this line.
 SELECT 'TENANCY TESTS PASSED' AS result;
