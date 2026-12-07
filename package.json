@@ -10,6 +10,8 @@
     "lint": "oxlint --deny-warnings --ignore-pattern \"apps/**\"",
     "preview": "vite preview",
     "test": "vitest run",
+    "verify": "node scripts/verify.ts",
+    "verify:quick": "node scripts/verify.ts --quick",
     "test:watch": "vitest",
     "bench:stats": "vitest bench src/utils/leaguePerformance.bench.ts --run --reporter=verbose --silent=false"
   },
