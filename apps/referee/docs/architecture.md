@@ -181,7 +181,7 @@ on Android the recording notification says it too. Leaving the match turns it of
 - **It can't disturb the match.** `src/voice` imports nothing of the match, its storage or its clock, and a test looks after that. Its numbers go to two small text files beside the database. An error while measuring, a full disk or a library that does not load ends in a line of the log or in a message.
   What is left is one process for everything: if the audio library crashes, the app closes. The commands are on the disk by then, as for any killed app.
 - **Voice never gets a way of its own to the log.** What will come out of a sentence is an `Action` that goes through `MatchRecorder.record()` like the buttons, with the `Moment` from when the button was pressed, and after a tap.
-- **The recogniser is missing,** and it is the biggest open question of voice. Candidates, sentences to test with and limits are in [voice-experiments.md](voice-experiments.md).
+- **The recogniser is missing,** and it is the biggest open question of voice. Candidates, sentences to test with and limits are in [voice-experiments.md](voice-experiments.md); the first choice, the workflow and the deciding experiment in [arabic-voice.md](arabic-voice.md).
 - **Hold to talk first, always confirm.** Why, and what continuous listening would need, is in [one-mobile-app.md](one-mobile-app.md#continuous-listening-or-hold-to-talk).
 - **The measurements** open after holding the word "Voice" for three seconds and letting go. They are in the normal build because a phone test of another build would not prove anything about this one. A referee does not get there by accident, and finds only text if he does.
 

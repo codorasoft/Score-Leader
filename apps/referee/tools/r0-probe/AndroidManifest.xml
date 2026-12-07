@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  R0 probe: asks Android which speech recognisers exist and which languages they report.
+  Deliberately no RECORD_AUDIO and no INTERNET: this app can neither hear nor send anything.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.scoreleader.r0probe">
+
+  <!-- A "normal" permission, granted at install, only so Samsung's speech config provider answers whether it serves this app. -->
+  <uses-permission android:name="com.samsung.android.intellivoiceservice.ai.asr.permission.SPEECH_RECOGNITION_SERVICE_CONFIG_PROVIDER" />
+
+  <queries>
+    <intent><action android:name="android.speech.RecognitionService" /></intent>
+    <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
+    <intent><action android:name="android.speech.action.GET_LANGUAGE_DETAILS" /></intent>
+    <intent><action android:name="android.intellivoiceservice.speech.RecognitionService" /></intent>
+    <package android:name="com.samsung.android.intellivoiceservice" />
+  </queries>
+
+  <application android:label="R0 probe" android:allowBackup="false">
+    <activity android:name=".ProbeActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

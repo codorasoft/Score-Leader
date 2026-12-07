@@ -10,6 +10,7 @@ on the phone, really, and survives a killed app. The microphone can be turned on
 - [docs/one-mobile-app.md](docs/one-mobile-app.md): how this app and the voice POC in `apps/mobile` become one, and what a release still needs.
 - [docs/readiness.md](docs/readiness.md): what the match screen still lacks compared with the web's, and the pull requests that close the gap.
 - [docs/voice-experiments.md](docs/voice-experiments.md): the next tests on phones, and how recognition of Arabic commands will be judged.
+- [docs/arabic-voice.md](docs/arabic-voice.md): which recogniser first, how a sentence becomes a confirmed command, and the experiment that decides.
 - [docs/poc](docs/poc/device-test-plan.md): what the POC found out and measured on a phone, kept word for word.
 
 ## Versions
@@ -37,6 +38,7 @@ npm start         # Metro
 npm run android   # builds and starts a development build
 npm run test:locked -- --minutes 15 --serial <device>   # the locked-screen test over adb, with a release build installed
 npm run score:voice -- results.tsv --by dialect         # scores a table of recognition tests
+npm run score:voice -- results.tsv --rules              # the same, with the web app's rules making the commands from "heard"
 ```
 
 `android/` and `ios/` are generated and not committed. On Windows build in a copy in a short folder such as `E:\slr\app`, as the voice POC describes: the native build makes very long file names, and a deeper folder was not tried.

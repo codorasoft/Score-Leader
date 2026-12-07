@@ -1,0 +1,22 @@
+# R1 online test (apps/referee/tools/r1-online) on the Android emulator (sdk_gphone64_x86_64, Android 16), 2026-12-05.
+# Launched with --es consent silence. The check ran; on the consent screen No was tapped. Nothing was recognised or sent:
+# Android's own RemoteSpeechRecognitionService lines say no #startListening was ever invoked. The microphone permission
+# was never granted. The emulator's older speech service answers the support check with 14 (CANNOT_CHECK_SUPPORT).
+12-05 19:52:41.596  3334  3334 I R1ONLINE: check	ar-PS	error=14 CANNOT_CHECK_SUPPORT
+12-05 19:52:41.612   750   750 I RemoteSpeechRecognitionService: Connection to speech recognition service lost, but no #startListening has been invoked yet.
+12-05 19:52:41.612   750   750 W RemoteSpeechRecognitionService: mayInterruptIfRunning not supported - ignoring
+12-05 19:52:41.693  3334  3334 I R1ONLINE: check	ar-JO	error=14 CANNOT_CHECK_SUPPORT
+12-05 19:52:41.702   750   750 I RemoteSpeechRecognitionService: Connection to speech recognition service lost, but no #startListening has been invoked yet.
+12-05 19:52:41.703   750   750 W RemoteSpeechRecognitionService: mayInterruptIfRunning not supported - ignoring
+12-05 19:52:41.724  3334  3334 I R1ONLINE: check	ar-SA	error=14 CANNOT_CHECK_SUPPORT
+12-05 19:52:41.735   750   750 I RemoteSpeechRecognitionService: Connection to speech recognition service lost, but no #startListening has been invoked yet.
+12-05 19:52:41.754  3334  3334 I R1ONLINE: check	ar-EG	error=14 CANNOT_CHECK_SUPPORT
+12-05 19:52:41.757   750   750 I RemoteSpeechRecognitionService: Connection to speech recognition service lost, but no #startListening has been invoked yet.
+12-05 19:52:41.773   750   750 W RemoteSpeechRecognitionService: mayInterruptIfRunning not supported - ignoring
+12-05 19:52:41.893  3334  3334 I R1ONLINE: check	ar	error=14 CANNOT_CHECK_SUPPORT
+12-05 19:52:41.896   750   750 I RemoteSpeechRecognitionService: Connection to speech recognition service lost, but no #startListening has been invoked yet.
+12-05 19:52:41.927  3334  3334 I R1ONLINE: check	en-US	error=14 CANNOT_CHECK_SUPPORT
+12-05 19:52:41.928  3334  3334 I R1ONLINE: check	end
+12-05 19:52:42.061   750   750 I RemoteSpeechRecognitionService: Connection to speech recognition service lost, but no #startListening has been invoked yet.
+12-05 19:52:42.061   750   750 W RemoteSpeechRecognitionService: mayInterruptIfRunning not supported - ignoring
+12-05 19:52:52.460  3334  3334 I R1ONLINE: consent	refused on screen
