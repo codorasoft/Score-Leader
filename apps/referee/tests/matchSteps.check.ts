@@ -28,12 +28,17 @@ describe('backFrom: where the phone\'s Back goes', () => {
     assert.deepEqual(backFrom({ kind: 'ownGoal', moment }), { kind: 'scorer', moment })
   })
 
+  it('goes from the card\'s colour to its player, and from its minutes to its colour, with the same moment and player', () => {
+    assert.deepEqual(backFrom({ kind: 'cardType', moment, playerId: 'g1' }), { kind: 'cardWho', moment })
+    assert.deepEqual(backFrom({ kind: 'cardMinutes', moment, playerId: 'g1' }), { kind: 'cardType', moment, playerId: 'g1' })
+  })
+
   it('goes from the swap\'s second player to its first, with the same moment', () => {
     assert.deepEqual(backFrom({ kind: 'swapWith', moment, firstId: 'g1' }), { kind: 'swap', moment })
   })
 
   it('goes from every other question to the match', () => {
-    const others: Step[] = [{ kind: 'scorer', moment }, { kind: 'swap', moment }, { kind: 'measurements' }, { kind: 'match' }]
+    const others: Step[] = [{ kind: 'scorer', moment }, { kind: 'cardWho', moment }, { kind: 'swap', moment }, { kind: 'measurements' }, { kind: 'match' }]
     for (const step of others) assert.deepEqual(backFrom(step), MATCH)
     const { match } = open()
     match.record(START)

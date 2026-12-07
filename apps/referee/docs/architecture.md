@@ -85,7 +85,7 @@ Built in `src/domain`. A command is what the referee did, in the sync design's f
 | `clock_start`, `clock_pause` | empty | Pause keeps the seconds that were on the button, as the web does |
 | `goal` | `playerId, teamId, assistId?` | The assist is part of the goal, so it can't be saved, refused or undone without it |
 | `own_goal` | `playerId, teamId` | `teamId` is the player's own team. The goal counts for the other one |
-| `card` | `playerId, teamId, card, suspensionMinutes?` | 2, 3 or no minutes, as on the web |
+| `card` | `playerId, teamId, card, suspensionMinutes?, suspensionStartedAt?` | 2, 3 or no minutes, as on the web. `suspensionStartedAt`, red only: server time of the confirm, when the suspension starts (the web's `suspension_started_at`). A card saved without it counts from `occurredAt` |
 | `swap` | `playerA, teamA, playerB, teamB` | The teams they leave. One player may be from a waiting team |
 | `undo` | `target` | The command it takes back. The event has the same id |
 

@@ -14,6 +14,9 @@ export type Step =
   | { kind: 'ownGoal'; moment: Moment }
   | { kind: 'undo'; event: MatchEvent }
   | { kind: 'measurements' }
+  | { kind: 'cardWho'; moment: Moment }
+  | { kind: 'cardType'; moment: Moment; playerId: string }
+  | { kind: 'cardMinutes'; moment: Moment; playerId: string }
   | { kind: 'swap'; moment: Moment }
   | { kind: 'swapWith'; moment: Moment; firstId: string }
 
@@ -21,10 +24,13 @@ export const MATCH: Step = { kind: 'match' }
 
 /**
  * The phone's Back goes one question back before it leaves the match: from the assist or the own goal to "Who scored?",
- * from the second player of a swap to the first, always with the same moment.
+ * from the card's colour to its player and from its minutes to its colour, from the second player of a swap to the first,
+ * always with the same moment.
  */
 export function backFrom(step: Step): Step {
   if (step.kind === 'assist' || step.kind === 'ownGoal') return { kind: 'scorer', moment: step.moment }
+  if (step.kind === 'cardType') return { kind: 'cardWho', moment: step.moment }
+  if (step.kind === 'cardMinutes') return { kind: 'cardType', moment: step.moment, playerId: step.playerId }
   if (step.kind === 'swapWith') return { kind: 'swap', moment: step.moment }
   return MATCH
 }

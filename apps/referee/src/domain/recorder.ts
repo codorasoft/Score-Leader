@@ -41,6 +41,9 @@ export class MatchRecorder {
 
   readonly elapsed = (): number => elapsedAt(this.state.clock, this.deps.now())
 
+  /** Server time in milliseconds: the clock that `occurredAt` is read from, for what is counted from it, such as a suspension. */
+  readonly now = (): number => this.deps.now()
+
   /** Taken when the referee starts an action. Passing the same one twice records it once. */
   moment(): Moment {
     const now = this.deps.now()
