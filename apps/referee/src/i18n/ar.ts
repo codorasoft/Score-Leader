@@ -41,6 +41,10 @@ export const ar: Record<keyof typeof en, string> = {
   'timeline.title': 'مجريات المباراة',
   'timeline.noEvents': 'لا توجد أحداث بعد',
   'timeline.assist': 'تمريرة: {{name}}',
+  'match.swap': '↔ تبديل',
+  'swap.title': 'تبديل اللاعبين',
+  'swap.selectFirst': 'اختر اللاعب الأول',
+  'swap.selectSecond': 'اختر اللاعب للتبديل معه',
 
   'app.title': 'الحكم',
   'app.demo': 'نسخة تجريبية. لاعبون وهميون، ولا يُرسل شيء.',

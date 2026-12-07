@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { goalAction, ownGoalAction } from '../src/domain/actions.ts'
+import { goalAction, ownGoalAction, swapAction } from '../src/domain/actions.ts'
 import { lastUndoable } from '../src/domain/match.ts'
 import { SqlCommandLog } from '../src/data/sqlCommandLog.ts'
 import { FakeTime, goal, openMatch, openSql, ownGoal, PAUSE, START, swap, undo } from './helpers.ts'
@@ -89,5 +89,51 @@ describe('goalAction', () => {
     assert.deepEqual(goalAction(state, 'b1'), goal('b1', undefined, 'blue'))
     assert.deepEqual(goalAction(state, 'b1'), { type: 'goal', payload: { playerId: 'b1', teamId: 'blue' } })
     assert.equal(goalAction(state, 'nobody'), null)
+  })
+})
+
+describe('swapAction', () => {
+  it('gives both players the team they leave, and the recorder moves them', () => {
+    const { match } = open()
+    match.record(START)
+    const action = swapAction(match.getState(), 'g1', 'b2')
+    assert.deepEqual(action, swap('g1', 'green', 'b2', 'blue'))
+    assert.equal(match.record(action!), null)
+    assert.equal(match.getState().lineup.g1, 'blue')
+    assert.equal(match.getState().lineup.b2, 'green')
+  })
+
+  it('reads the teams as they are now, after an earlier swap', () => {
+    const { match } = open()
+    match.record(swap('g1', 'green', 'y1', 'yellow'))
+    assert.deepEqual(swapAction(match.getState(), 'y1', 'b1'), swap('y1', 'green', 'b1', 'blue'))
+  })
+
+  it('swaps with a waiting player, and before Start, as the web app does', () => {
+    const { match } = open()
+    const action = swapAction(match.getState(), 'y1', 'g2')
+    assert.deepEqual(action, swap('y1', 'yellow', 'g2', 'green'))
+    assert.equal(match.record(action!), null)
+    assert.deepEqual(match.getState().score, { green: 0, blue: 0 })
+    assert.equal(match.getState().lineup.y1, 'green')
+  })
+
+  it('is null for two teammates, the same player, or a player in no team, and saves nothing', () => {
+    const { sql, match } = open()
+    assert.equal(swapAction(match.getState(), 'g1', 'g2'), null)
+    assert.equal(swapAction(match.getState(), 'g1', 'g1'), null)
+    assert.equal(swapAction(match.getState(), 'g1', 'nobody'), null)
+    assert.equal(new SqlCommandLog(sql).read('a1', 'm1').length, 0)
+  })
+
+  it('is undone like any other event: both players go back', () => {
+    const { match } = open()
+    match.record(START)
+    match.record(swapAction(match.getState(), 'g1', 'b1')!)
+    const last = lastUndoable(match.getState())
+    assert.equal(last?.type, 'swap')
+    match.record(undo(last!.commandId))
+    assert.equal(match.getState().lineup.g1, 'green')
+    assert.equal(match.getState().lineup.b1, 'blue')
   })
 })
