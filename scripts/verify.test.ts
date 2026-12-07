@@ -1,6 +1,50 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { globToRegExp, makePlan, makeSteps, parseNativeExclusions, parseWorkflowPaths } from './verify.ts'
+import { globToRegExp, isolatedEnv, makePlan, makeSteps, parseNativeExclusions, parseWorkflowPaths, TEST_SUPABASE } from './verify.ts'
+
+describe('isolatedEnv', () => {
+  // What a shell holds after sourcing .env.zurich.local and exporting the live project's values
+  const live = {
+    Path: 'C:\\Windows',
+    HOME: '/home/me',
+    VITE_SUPABASE_URL: 'https://live-project.supabase.co',
+    VITE_SUPABASE_ANON_KEY: 'sb_publishable_live',
+    SUPABASE_ACCESS_TOKEN: 'sbp_live',
+    SUPABASE_DB_PASSWORD: 'pw',
+    SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_live',
+    ZURICH_URL: 'https://live-project.supabase.co',
+    ZURICH_DB_URL: 'postgresql://live',
+    ZURICH_SECRET_KEY: 'sb_secret_live',
+    VAPID_PRIVATE_KEY: 'k',
+    MORNING_PUSH_SECRET: 's',
+    OUTBOX_SERVICE: 's',
+    DATABASE_URL: 'postgresql://live',
+    PGPASSWORD: 'pw',
+    ANTHROPIC_API_KEY: 'k',
+  }
+
+  it('always uses the test project, never inherited connection values', () => {
+    const env = isolatedEnv(live)
+    expect(env.VITE_SUPABASE_URL).toBe('https://example.supabase.co')
+    expect(env.VITE_SUPABASE_ANON_KEY).toBe('dummy-key')
+    expect(TEST_SUPABASE).toEqual({ VITE_SUPABASE_URL: 'https://example.supabase.co', VITE_SUPABASE_ANON_KEY: 'dummy-key' })
+  })
+
+  it('passes on no live keys, passwords or database addresses', () => {
+    const env = isolatedEnv(live)
+    expect(Object.values(env).join(' ')).not.toMatch(/live|pw|sb_secret/)
+    for (const name of Object.keys(live).filter((n) => !['Path', 'HOME', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY'].includes(n))) {
+      expect(env).not.toHaveProperty(name)
+    }
+  })
+
+  it('keeps the rest of the shell, so the tools are still found', () => {
+    const env = isolatedEnv(live)
+    expect(env.Path).toBe('C:\\Windows')
+    expect(env.HOME).toBe('/home/me')
+    expect(env.CI).toBe('1')
+  })
+})
 
 // The real workflow: if its shape changes so that verify.ts cannot read it, this fails instead of the script quietly checking less
 const workflow = readFileSync(resolve(process.cwd(), '.github/workflows/referee.yml'), 'utf8')

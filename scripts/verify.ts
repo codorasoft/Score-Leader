@@ -132,6 +132,20 @@ export function makeSteps(plan: Plan, root: string, quick: boolean, exists: (fil
   return steps
 }
 
+// The test project every check runs against: the same dummy values as .github/workflows/ci.yml. Vite and Vitest give variables
+// already set in the process priority over .env files, so these win over a worktree's .env (which points at production).
+export const TEST_SUPABASE = { VITE_SUPABASE_URL: 'https://example.supabase.co', VITE_SUPABASE_ANON_KEY: 'dummy-key' } as const
+
+// Variables that could point a check at a real project or carry its keys (.env.zurich.local, a sourced shell, the CLI): never passed on
+const NOT_PASSED_ON = /SUPABASE|ZURICH|VAPID|MORNING_PUSH|OUTBOX_|SUPERADMIN|SERVICE_ROLE|ANTHROPIC|DATABASE_URL|^PG[A-Z]/i
+
+// The environment of every step: this shell's, minus anything that reaches a real database, plus the test project, always
+export function isolatedEnv(parent: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {}
+  for (const [name, value] of Object.entries(parent)) if (!NOT_PASSED_ON.test(name)) env[name] = value
+  return { ...env, ...TEST_SUPABASE, EXPO_NO_TELEMETRY: '1', CI: '1' }
+}
+
 function git(args: string[], root: string): string {
   const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
   if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${(result.stderr || result.error?.message || '').trim()}`)
@@ -187,8 +201,8 @@ function main(argv: string[]): number {
 
   const results: { name: string; ok: boolean; ms: number }[] = []
   if (!args.has('--plan')) {
-    // The same dummy values as .github/workflows/ci.yml, so no .env is needed and nothing can reach a real database
-    const env = { ...process.env, VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL ?? 'https://example.supabase.co', VITE_SUPABASE_ANON_KEY: process.env.VITE_SUPABASE_ANON_KEY ?? 'dummy-key', EXPO_NO_TELEMETRY: '1', CI: '1' }
+    // Always the test project, whatever this shell or a .env holds, so nothing it runs can reach a real database
+    const env = isolatedEnv(process.env)
     for (const step of steps) {
       console.log(`\n> ${step.name} ...`)
       const started = Date.now()

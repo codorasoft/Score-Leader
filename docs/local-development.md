@@ -22,7 +22,7 @@ Pushing a branch that fails what `npm run verify` would have caught costs a CI r
 | Look first | `npm run verify -- --plan` | Say what would run, run nothing. |
 | Everything | `npm run verify -- --all` | Ignore the diff. |
 
-`verify` exits with 1 on the first failing step and prints the end of its output. It needs `npm ci` done in the root (and in `apps/referee` for referee changes). It sets the same dummy `VITE_SUPABASE_*` values as `ci.yml`, so it needs no `.env` and nothing it runs can reach a database.
+`verify` exits with 1 on the first failing step and prints the end of its output. It needs `npm ci` done in the root (and in `apps/referee` for referee changes). Every step runs against the test project only: it always sets the same dummy `VITE_SUPABASE_*` values as `ci.yml` (they win over a worktree's `.env`, which points at production), and it never passes on `SUPABASE_*`, `ZURICH_*`, push, service-role, database-URL or API-key variables from your shell, even after `.env.zurich.local` was sourced. Nothing it runs can reach a real database.
 
 What it decides, and where that comes from:
 
