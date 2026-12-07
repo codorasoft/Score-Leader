@@ -17,6 +17,14 @@ it('keeps the same id on one phone, so it cannot vote twice', () => {
   expect(getVoterId(phone)).toBe(first)
 })
 
+it('replaces a stored value that is not a uuid, and keeps the new one', () => {
+  const phone = memoryStorage()
+  phone.setItem('scoreleader.voter', 'device-1')
+  const id = getVoterId(phone)
+  expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  expect(getVoterId(phone)).toBe(id)
+})
+
 it('still gives an id when the browser blocks storage', () => {
   const blocked = {
     getItem: () => { throw new Error('blocked') },

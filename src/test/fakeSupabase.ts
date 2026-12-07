@@ -305,6 +305,28 @@ const DB_FUNCTIONS: Record<string, (a: Args) => unknown> = {
     })
     return id
   },
+  // The public vote page's functions (supabase/migrations/20261207000001_vote_functions.sql). Whether the account
+  // has `voting` switched on is the page's own check here, as the fake has no accounts.
+  vote_page: (a) => {
+    const v = rows('award_votes').find((x) => x.vote_token === a.p_token)
+    if (!v) return null
+    return {
+      id: v.id, league_id: v.league_id, award_type: v.award_type, status: v.status,
+      nominees: rows('award_vote_nominations').filter((n) => n.award_vote_id === v.id).map((n) => n.player_id),
+      voted: a.p_voter != null && rows('award_vote_entries').some((e) => e.award_vote_id === v.id && e.voter_fingerprint === a.p_voter),
+    }
+  },
+  cast_vote: (a) => {
+    const v = rows('award_votes').find((x) => x.vote_token === a.p_token)
+    if (!v || a.p_voter == null || a.p_player == null) return 'not_found'
+    if (v.status !== 'open') return 'closed'
+    if (!rows('award_vote_nominations').some((n) => n.award_vote_id === v.id && n.player_id === a.p_player)) return 'not_nominated'
+    const ballots = rows('award_vote_entries').filter((e) => e.award_vote_id === v.id)
+    if (ballots.length >= 500) return 'full'
+    if (ballots.some((e) => e.voter_fingerprint === a.p_voter)) return 'already'
+    rows('award_vote_entries').push({ id: `award_vote_entries-${db.nextId++}`, award_vote_id: v.id, league_id: v.league_id, voter_fingerprint: a.p_voter, player_id: a.p_player })
+    return 'saved'
+  },
   finish_awards: (a) => {
     const session = rows('sessions').find((s) => s.id === a.p_session_id)
     if (!session) throw { message: 'session not found' }

@@ -2,10 +2,11 @@ import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../../lib/supabase'
+import { castVote, fetchVotePage, type VotePageInfo } from '../../lib/votes'
 import { getVoterId } from '../../utils/voterId'
 import { useFeature } from '../../contexts/LeagueContext'
 import { serverErrorKey } from '../../lib/errorText'
-import type { AwardVote, Player } from '../../lib/types'
+import type { Player } from '../../lib/types'
 import PageSkeleton from '../../components/PageSkeleton'
 import LoadFailed from '../../components/LoadFailed'
 
@@ -17,7 +18,7 @@ export default function VotePage() {
 function VoteBallot({ voteToken }: { voteToken: string | undefined }) {
   const { t } = useTranslation()
   const votingOn = useFeature('voting')
-  const [vote, setVote] = useState<AwardVote | null>(null)
+  const [vote, setVote] = useState<VotePageInfo | null>(null)
   const [nominees, setNominees] = useState<Player[]>([])
   const [chosen, setChosen] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
@@ -39,38 +40,17 @@ function VoteBallot({ voteToken }: { voteToken: string | undefined }) {
     setAlreadyVoted(false)
     setSendError('')
     const init = async () => {
-      const fp = getVoterId()
-
-      const { data: voteData, error: voteError } = await supabase
-        .from('award_votes').select('*').eq('vote_token', voteToken).maybeSingle()
+      if (!voteToken) return
+      // One call: the vote, its nominees and whether this phone has voted
+      const info = await fetchVotePage(voteToken, getVoterId())
       if (cancelled) return
-      if (voteError) throw voteError
+      if (!info) return
+      setVote(info)
+      if (info.status === 'closed' || !votingOn) return
+      if (info.voted) { setAlreadyVoted(true); return }
 
-      if (!voteData) return
-      setVote(voteData as AwardVote)
-      if (voteData.status === 'closed' || !votingOn) return
-
-      const { data: existing, error: existingError } = await supabase
-        .from('award_vote_entries')
-        .select('id')
-        .eq('award_vote_id', (voteData as AwardVote).id)
-        .eq('voter_fingerprint', fp)
-        .maybeSingle()
-      if (cancelled) return
-      if (existingError) throw existingError
-
-      if (existing) { setAlreadyVoted(true); return }
-
-      const { data: nomData, error: nomError } = await supabase
-        .from('award_vote_nominations')
-        .select('player_id')
-        .eq('award_vote_id', (voteData as AwardVote).id)
-      if (cancelled) return
-      if (nomError) throw nomError
-
-      const pIds = (nomData ?? []).map((n: { player_id: string }) => n.player_id)
-      if (pIds.length > 0) {
-        const { data: pData, error: playerError } = await supabase.from('players').select('*').in('id', pIds)
+      if (info.nominees.length > 0) {
+        const { data: pData, error: playerError } = await supabase.from('players').select('*').in('id', info.nominees)
         if (cancelled) return
         if (playerError) throw playerError
         setNominees((pData ?? []) as Player[])
@@ -85,23 +65,21 @@ function VoteBallot({ voteToken }: { voteToken: string | undefined }) {
   }, [voteToken, votingOn, attempt])
 
   const handleSubmit = async () => {
-    if (!chosen || !vote || sending) return
+    if (!chosen || !vote || !voteToken || sending) return
     setSending(true)
     setSendError('')
     try {
-      const fp = getVoterId()
-      const { error } = await supabase.from('award_vote_entries').insert({
-        award_vote_id: vote.id,
-        voter_fingerprint: fp,
-        player_id: chosen,
-      })
-      // The voting rule refused it: the vote was closed (or voting switched off) after the page loaded
-      if (error?.code === '42501') { setVote({ ...vote, status: 'closed' }); return }
-      // A duplicate means this device's vote is already in; anything else was not saved, so keep the choice for a retry
-      if (error && error.code !== '23505') { setSendError(t(serverErrorKey(error.message))); return }
+      const result = await castVote(voteToken, getVoterId(), chosen)
+      // The vote was closed (or voting switched off, or the link replaced) after the page loaded
+      if (result === 'closed' || result === 'not_found') { setVote({ ...vote, status: 'closed' }); return }
+      if (result === 'full') { setSendError(t('vote.full')); return }
+      // The nominees changed under this page: nothing was saved, so keep the choice and ask to retry
+      if (result === 'not_nominated') { setSendError(t(serverErrorKey(undefined))); return }
+      // saved, or already: this phone's vote is in
       setSubmitted(true)
-    } catch {
-      setSendError(t(serverErrorKey(undefined)))
+    } catch (e) {
+      // Not saved, so keep the choice for a retry
+      setSendError(t(serverErrorKey((e as { message?: string } | null)?.message)))
     } finally {
       setSending(false)
     }

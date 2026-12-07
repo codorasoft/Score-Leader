@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
 import { fetchLiveLink } from '../lib/sessionData'
-import type { LeagueInfo } from '../lib/tenancy'
+import { fetchVotePage } from '../lib/votes'
+import { fetchLeagueInfoById, type LeagueInfo } from '../lib/tenancy'
 import { PublicLeagueShell } from './PublicLeagueRoute'
 
-// One request each: a live link brings its league and its whole session (the page takes the
-// session from fetchLiveLink); a vote link brings its league with the vote row.
+// A live link brings its league and its whole session in one request (the page takes the session from
+// fetchLiveLink); a vote link finds its vote by its token, then that vote's league.
 async function leagueFor(token?: string, voteToken?: string): Promise<LeagueInfo | null> {
   if (!voteToken) return (await fetchLiveLink(token ?? ''))?.league ?? null
-  const { data, error } = await supabase.from('award_votes').select('league_id, league_directory(*)').eq('vote_token', voteToken).maybeSingle()
-  if (error) throw error
-  return (data as { league_directory: LeagueInfo | null } | null)?.league_directory ?? null
+  const vote = await fetchVotePage(voteToken, null)
+  return vote ? fetchLeagueInfoById(vote.league_id) : null
 }
 
 // /s/:token and /s/vote/:voteToken keep their URLs; the league comes from the row.

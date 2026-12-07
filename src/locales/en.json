@@ -334,6 +334,7 @@
     "recorded": "Your vote has been recorded.",
     "closed": "This vote is closed.",
     "notFound": "Vote not found",
+    "full": "This vote has reached its limit of ballots and cannot take more.",
     "awardType": {
       "mvp": "MVP",
       "fair_play": "Well-Mannered Player",
