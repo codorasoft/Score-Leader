@@ -15,8 +15,25 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # "Web app" is the one check that says the website is fine. It gathers the two jobs below (they run side by side) so that
+  # its name stays what it was and a branch rule that asks for it still means the same: types, lint, tests and the build.
   web:
     name: Web app
+    needs: [checks, tests]
+    # Also when one of them failed: a skipped job would count as passed
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All the web app's checks passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
+
+  checks:
+    name: Web app types, lint and build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -45,9 +62,38 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Tests
-        run: npm test
-
-      # The same command Vercel runs (it checks types and lint again, then builds with .env.production)
+      # What Vercel's "npm run build" ends with, after it has checked types and lint (the two steps above did that already).
+      # Vercel keeps running "npm run build" itself. Vite reads .env.production in this step as it does there.
       - name: Build
-        run: npm run build
+        run: npx vite build
+
+  # The tests are most of the time of this workflow, so they are cut into four parts that run on four machines at once
+  tests:
+    name: Web app tests (part ${{ matrix.shard }} of 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # A failure in one part must not hide the failures in the others
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      VITE_SUPABASE_URL: https://example.supabase.co
+      VITE_SUPABASE_ANON_KEY: dummy-key
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Tests
+        run: npm test -- --shard=${{ matrix.shard }}/4
