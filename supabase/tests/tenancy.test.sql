@@ -499,11 +499,11 @@ SELECT pg_temp.expect(
 SELECT pg_temp.expect(
   (SELECT count(*) = 3 FROM public.players WHERE league_id = 'aaaaaaaa-0000-4000-8000-000000000002'),
   'visitors can read an available league''s players');
--- Review Focus 3: owner disabled
+-- Review Focus 3: owner disabled (visitors have no direct access to ballots at all; cast_vote answers not_found)
 SELECT pg_temp.expect_error(
   $sql$INSERT INTO public.award_vote_entries (award_vote_id, voter_fingerprint, player_id)
        VALUES ('dddddddd-0000-4000-8000-000000000011', 'fp-d', 'dddddddd-0000-4000-8000-000000000003')$sql$,
-  'row-level security');
+  'permission denied');
 RESET role;
 
 SELECT pg_temp.act_as('cccccccc-0000-4000-8000-000000000001');
@@ -521,25 +521,31 @@ UPDATE public.admin_profiles SET features = array_remove(array_remove(features, 
 WHERE user_id = 'bbbbbbbb-0000-4000-8000-000000000001';
 
 SELECT pg_temp.act_as(NULL);
+-- Visitors write no table directly; ballots arrive through cast_vote, which applies the voting rules
 SELECT pg_temp.expect_error(
   $sql$INSERT INTO public.award_vote_entries (award_vote_id, voter_fingerprint, player_id)
        VALUES ('bbbbbbbb-0000-4000-8000-000000000011', 'fp-b', 'bbbbbbbb-0000-4000-8000-000000000003')$sql$,
-  'row-level security');
-SELECT pg_temp.expect_count(
-  $sql$INSERT INTO public.award_vote_entries (award_vote_id, voter_fingerprint, player_id)
-       VALUES ('aaaaaaaa-0000-4000-8000-000000000011', 'fp-a', 'aaaaaaaa-0000-4000-8000-000000000003')$sql$,
-  1);
+  'permission denied');
+SELECT pg_temp.expect(
+  public.cast_vote('tenancy-vote-b', '20000000-0000-4000-8000-000000000001', 'bbbbbbbb-0000-4000-8000-000000000003') = 'closed',
+  'voting off: B''s open vote takes no ballot');
 SELECT pg_temp.expect_error(
   $sql$INSERT INTO public.award_vote_entries (award_vote_id, voter_fingerprint, player_id)
-       VALUES ('aaaaaaaa-0000-4000-8000-000000000011', 'fp-a2', 'aaaaaaaa-0000-4000-8000-000000000004')$sql$,
-  'row-level security');
-SELECT pg_temp.expect_count(
+       VALUES ('aaaaaaaa-0000-4000-8000-000000000011', 'fp-a', 'aaaaaaaa-0000-4000-8000-000000000003')$sql$,
+  'permission denied');
+SELECT pg_temp.expect(
+  public.cast_vote('tenancy-vote-a', '20000000-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000003') = 'saved',
+  'a visitor''s ballot for an open vote and a nominee is saved');
+SELECT pg_temp.expect(
+  public.cast_vote('tenancy-vote-a', '20000000-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-000000000004') = 'not_nominated',
+  'a visitor''s ballot for a player who is not nominated is refused');
+SELECT pg_temp.expect_error(
   $sql$UPDATE public.award_votes SET status = 'closed' WHERE id = 'aaaaaaaa-0000-4000-8000-000000000011'$sql$,
-  0);
+  'permission denied');
 RESET role;
 SELECT pg_temp.expect(
-  (SELECT league_id = 'aaaaaaaa-0000-4000-8000-000000000002' FROM public.award_vote_entries WHERE voter_fingerprint = 'fp-a'),
-  'a visitor''s vote takes the vote''s league');
+  (SELECT league_id = 'aaaaaaaa-0000-4000-8000-000000000002' FROM public.award_vote_entries WHERE voter_fingerprint = '20000000-0000-4000-8000-000000000002'),
+  'a visitor''s ballot takes the vote''s league');
 
 SELECT pg_temp.act_as('bbbbbbbb-0000-4000-8000-000000000001');
 SELECT pg_temp.expect_error(
@@ -1756,6 +1762,70 @@ SELECT pg_temp.expect(
   (SELECT bool_and(prosecdef AND proconfig @> ARRAY['search_path=""'])
      FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('vote_page', 'cast_vote')),
   'the vote functions are definer functions with a fixed, empty search path');
+
+-- ===== Votes and ballots: closed to visitors; the coach reads ballots without voter ids (A's vote ...0031 holds one ballot)
+
+SELECT pg_temp.act_as(NULL);
+SELECT pg_temp.expect_error($sql$SELECT count(*) FROM public.award_vote_entries$sql$, 'permission denied');
+SELECT pg_temp.expect_error($sql$SELECT voter_fingerprint FROM public.award_vote_entries$sql$, 'permission denied');
+SELECT pg_temp.expect_error($sql$SELECT count(*) FROM public.award_votes$sql$, 'permission denied');
+SELECT pg_temp.expect_error($sql$SELECT vote_token FROM public.award_votes$sql$, 'permission denied');
+SELECT pg_temp.expect_error($sql$SELECT * FROM public.award_votes$sql$, 'permission denied');
+SELECT pg_temp.expect_error(
+  $sql$INSERT INTO public.award_vote_entries (award_vote_id, voter_fingerprint, player_id)
+       VALUES ('aaaaaaaa-0000-4000-8000-000000000031', 'fp-direct', 'aaaaaaaa-0000-4000-8000-000000000003')$sql$,
+  'permission denied');
+SELECT pg_temp.expect_error($sql$UPDATE public.award_vote_entries SET player_id = player_id$sql$, 'permission denied');
+SELECT pg_temp.expect_error($sql$DELETE FROM public.award_vote_entries$sql$, 'permission denied');
+RESET role;
+
+-- The coach: the vote with its link, and each ballot's choice, time and vote, but never a voter id; may delete, not add
+SELECT pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000001');
+SELECT pg_temp.expect(
+  (SELECT vote_token = 'tenancy-fn-open' FROM public.award_votes WHERE id = 'aaaaaaaa-0000-4000-8000-000000000031'),
+  'the coach reads their vote and its link');
+SELECT pg_temp.expect(
+  (SELECT count(*) = 1 FROM public.award_vote_entries WHERE award_vote_id = 'aaaaaaaa-0000-4000-8000-000000000031'),
+  'the coach counts the ballots of their vote');
+SELECT pg_temp.expect(
+  (SELECT count(*) = 1 FROM (SELECT player_id, created_at, league_id FROM public.award_vote_entries WHERE award_vote_id = 'aaaaaaaa-0000-4000-8000-000000000031') x),
+  'the coach reads a ballot''s choice and time');
+SELECT pg_temp.expect_error($sql$SELECT voter_fingerprint FROM public.award_vote_entries$sql$, 'permission denied');
+SELECT pg_temp.expect_error($sql$SELECT * FROM public.award_vote_entries$sql$, 'permission denied');
+SELECT pg_temp.expect_error(
+  $sql$SELECT count(*) FROM public.award_vote_entries WHERE voter_fingerprint = '10000000-0000-4000-8000-000000000001'$sql$,
+  'permission denied');
+SELECT pg_temp.expect_error(
+  $sql$INSERT INTO public.award_vote_entries (award_vote_id, voter_fingerprint, player_id)
+       VALUES ('aaaaaaaa-0000-4000-8000-000000000031', 'fp-coach', 'aaaaaaaa-0000-4000-8000-000000000003')$sql$,
+  'permission denied');
+SELECT pg_temp.expect_error($sql$UPDATE public.award_vote_entries SET player_id = player_id$sql$, 'permission denied');
+RESET role;
+
+-- Another admin sees nothing of A's votes or ballots and deletes none
+SELECT pg_temp.act_as('bbbbbbbb-0000-4000-8000-000000000001');
+SELECT pg_temp.expect((SELECT count(*) = 0 FROM public.award_votes WHERE league_id = 'aaaaaaaa-0000-4000-8000-000000000002'), 'another admin cannot read A''s votes or their links');
+SELECT pg_temp.expect((SELECT count(*) = 0 FROM public.award_vote_entries WHERE league_id = 'aaaaaaaa-0000-4000-8000-000000000002'), 'another admin cannot read A''s ballots');
+SELECT pg_temp.expect_count($sql$DELETE FROM public.award_vote_entries WHERE award_vote_id = 'aaaaaaaa-0000-4000-8000-000000000031'$sql$, 0);
+RESET role;
+
+-- The superadmin reads A's vote and ballots, also without voter ids
+SELECT pg_temp.act_as('cccccccc-0000-4000-8000-000000000001');
+SELECT pg_temp.expect((SELECT count(*) = 1 FROM public.award_votes WHERE id = 'aaaaaaaa-0000-4000-8000-000000000031'), 'the superadmin reads a vote');
+SELECT pg_temp.expect((SELECT count(*) = 1 FROM public.award_vote_entries WHERE award_vote_id = 'aaaaaaaa-0000-4000-8000-000000000031'), 'the superadmin counts ballots');
+SELECT pg_temp.expect_error($sql$SELECT voter_fingerprint FROM public.award_vote_entries$sql$, 'permission denied');
+RESET role;
+
+-- The coach deletes ballots of their own vote (the reset), and only those
+SELECT pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000001');
+SELECT pg_temp.expect_count($sql$DELETE FROM public.award_vote_entries WHERE award_vote_id = 'aaaaaaaa-0000-4000-8000-000000000031'$sql$, 1);
+RESET role;
+
+-- The vote functions still work for visitors after all of this
+SELECT pg_temp.act_as(NULL);
+SELECT pg_temp.expect(public.cast_vote('tenancy-fn-open', '10000000-0000-4000-8000-000000000009', 'aaaaaaaa-0000-4000-8000-000000000003') = 'saved', 'visitors still vote through cast_vote');
+SELECT pg_temp.expect((public.vote_page('tenancy-fn-open', '10000000-0000-4000-8000-000000000009')->>'voted')::boolean, 'and see that they voted through vote_page');
+RESET role;
 
 -- Later tests go above this line.
 SELECT 'TENANCY TESTS PASSED' AS result;
