@@ -228,7 +228,12 @@
     "yellow": "صفراء",
     "red": "حمراء",
     "suspensionLabel": "مدة الإيقاف:",
-    "min": "{{count}} دقيقة"
+    "min_zero": "{{count}} دقيقة",
+    "min_one": "دقيقة واحدة",
+    "min_two": "دقيقتان",
+    "min_few": "{{count}} دقائق",
+    "min_many": "{{count}} دقيقة",
+    "min_other": "{{count}} دقيقة"
   },
   "swap": {
     "title": "تبديل اللاعبين",

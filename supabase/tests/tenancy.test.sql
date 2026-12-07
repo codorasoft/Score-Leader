@@ -1680,5 +1680,82 @@ SELECT pg_temp.expect(
   = ARRAY['score_follows_goals'],
   'no function with more rights that an app can reach writes matches, except the count');
 
+-- ===== The public vote page works through two functions (vote_page, cast_vote), found by the link's token
+-- Fixtures in A's session ...0005: ...0031 open (two nominees), ...0032 closed, ...0033 open (for the limit).
+
+INSERT INTO public.award_votes (id, session_id, award_type, status, decided_by, vote_token) VALUES
+  ('aaaaaaaa-0000-4000-8000-000000000031', 'aaaaaaaa-0000-4000-8000-000000000005', 'best_goalkeeper', 'open', 'vote', 'tenancy-fn-open'),
+  ('aaaaaaaa-0000-4000-8000-000000000032', 'aaaaaaaa-0000-4000-8000-000000000005', 'fair_play', 'closed', 'vote', 'tenancy-fn-closed'),
+  ('aaaaaaaa-0000-4000-8000-000000000033', 'aaaaaaaa-0000-4000-8000-000000000005', 'mvp', 'open', 'vote', 'tenancy-fn-limit');
+INSERT INTO public.award_vote_nominations (award_vote_id, player_id) VALUES
+  ('aaaaaaaa-0000-4000-8000-000000000031', 'aaaaaaaa-0000-4000-8000-000000000003'),
+  ('aaaaaaaa-0000-4000-8000-000000000031', 'aaaaaaaa-0000-4000-8000-000000000004'),
+  ('aaaaaaaa-0000-4000-8000-000000000032', 'aaaaaaaa-0000-4000-8000-000000000003'),
+  ('aaaaaaaa-0000-4000-8000-000000000033', 'aaaaaaaa-0000-4000-8000-000000000003');
+
+SELECT pg_temp.expect(public.league_has_feature('aaaaaaaa-0000-4000-8000-000000000002', 'voting'), 'fixture: A has voting');
+SELECT pg_temp.expect(NOT public.league_is_available('dddddddd-0000-4000-8000-000000000002'), 'fixture: D is unavailable');
+
+SELECT pg_temp.act_as(NULL);
+-- What the page gets: the award, status, nominees and whether this voter has voted, and nothing else
+SELECT pg_temp.expect(
+  (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(public.vote_page('tenancy-fn-open', '10000000-0000-4000-8000-000000000001')) k)
+  = ARRAY['award_type', 'id', 'league_id', 'nominees', 'status', 'voted'],
+  'vote_page returns only the fields the page needs');
+SELECT pg_temp.expect(
+  public.vote_page('tenancy-fn-open', '10000000-0000-4000-8000-000000000001')->>'status' = 'open'
+  AND jsonb_array_length(public.vote_page('tenancy-fn-open', '10000000-0000-4000-8000-000000000001')->'nominees') = 2
+  AND (public.vote_page('tenancy-fn-open', '10000000-0000-4000-8000-000000000001')->>'voted')::boolean = false,
+  'vote_page: open, two nominees, not voted');
+SELECT pg_temp.expect(public.vote_page('tenancy-fn-closed', '10000000-0000-4000-8000-000000000001')->>'status' = 'closed', 'vote_page shows a closed vote as closed');
+SELECT pg_temp.expect(public.vote_page('no-such-token', '10000000-0000-4000-8000-000000000001') IS NULL, 'vote_page: unknown token is null');
+SELECT pg_temp.expect(public.vote_page('tenancy-vote-d', '10000000-0000-4000-8000-000000000001') IS NULL, 'vote_page: a disabled owner''s vote is null');
+
+-- Casting: one ballot per voter id, only for an open vote, a nominee, with the link's token
+SELECT pg_temp.expect(public.cast_vote('tenancy-fn-open', '10000000-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000003') = 'saved', 'cast_vote saves a first ballot');
+SELECT pg_temp.expect(public.cast_vote('tenancy-fn-open', '10000000-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000004') = 'already', 'cast_vote: the same voter id again is already');
+SELECT pg_temp.expect((public.vote_page('tenancy-fn-open', '10000000-0000-4000-8000-000000000001')->>'voted')::boolean, 'vote_page then says voted');
+SELECT pg_temp.expect((public.vote_page('tenancy-fn-open', '10000000-0000-4000-8000-000000000002')->>'voted')::boolean = false, 'another voter id has not voted');
+SELECT pg_temp.expect(public.cast_vote('no-such-token', '10000000-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-000000000003') = 'not_found', 'cast_vote: unknown token');
+SELECT pg_temp.expect(public.cast_vote('tenancy-fn-closed', '10000000-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-000000000003') = 'closed', 'cast_vote: closed vote');
+SELECT pg_temp.expect(public.cast_vote('tenancy-fn-open', '10000000-0000-4000-8000-000000000003', 'bbbbbbbb-0000-4000-8000-000000000003') = 'not_nominated', 'cast_vote: a player who is not nominated');
+SELECT pg_temp.expect(public.cast_vote('tenancy-vote-d', '10000000-0000-4000-8000-000000000003', 'dddddddd-0000-4000-8000-000000000003') = 'not_found', 'cast_vote: a disabled owner''s vote');
+SELECT pg_temp.expect(public.cast_vote(NULL, '10000000-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-000000000003') = 'not_found', 'cast_vote: no token');
+SELECT pg_temp.expect(public.cast_vote('tenancy-fn-open', NULL, 'aaaaaaaa-0000-4000-8000-000000000003') = 'not_found', 'cast_vote: no voter id');
+-- A voter id must be a uuid, whatever the caller sends
+SELECT pg_temp.expect_error($sql$SELECT public.cast_vote('tenancy-fn-open', 'not-a-uuid', 'aaaaaaaa-0000-4000-8000-000000000003')$sql$, 'invalid input syntax for type uuid');
+RESET role;
+
+SELECT pg_temp.expect(
+  (SELECT count(*) = 1 AND bool_and(league_id = 'aaaaaaaa-0000-4000-8000-000000000002') AND bool_and(voter_fingerprint = '10000000-0000-4000-8000-000000000001')
+     FROM public.award_vote_entries WHERE award_vote_id = 'aaaaaaaa-0000-4000-8000-000000000031'),
+  'exactly one ballot was stored, in the vote''s league');
+
+-- Voting switched off for the account closes the vote for the page and for casting
+UPDATE public.admin_profiles SET features = array_remove(features, 'voting') WHERE user_id = 'aaaaaaaa-0000-4000-8000-000000000001';
+SELECT pg_temp.act_as(NULL);
+SELECT pg_temp.expect(public.vote_page('tenancy-fn-open', '10000000-0000-4000-8000-000000000002')->>'status' = 'closed', 'vote_page: voting off shows closed');
+SELECT pg_temp.expect(public.cast_vote('tenancy-fn-open', '10000000-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000003') = 'closed', 'cast_vote: voting off');
+RESET role;
+UPDATE public.admin_profiles SET features = array_append(features, 'voting') WHERE user_id = 'aaaaaaaa-0000-4000-8000-000000000001';
+
+-- The 500 ballot limit is a storage guard: ballot 500 is saved, ballot 501 is refused
+INSERT INTO public.award_vote_entries (award_vote_id, voter_fingerprint, player_id)
+SELECT 'aaaaaaaa-0000-4000-8000-000000000033', md5(g::text), 'aaaaaaaa-0000-4000-8000-000000000003' FROM generate_series(1, 499) g;
+SELECT pg_temp.act_as(NULL);
+SELECT pg_temp.expect(public.cast_vote('tenancy-fn-limit', '10000000-0000-4000-8000-000000000004', 'aaaaaaaa-0000-4000-8000-000000000003') = 'saved', 'cast_vote: the 500th ballot is saved');
+SELECT pg_temp.expect(public.cast_vote('tenancy-fn-limit', '10000000-0000-4000-8000-000000000005', 'aaaaaaaa-0000-4000-8000-000000000003') = 'full', 'cast_vote: the 501st ballot is refused');
+RESET role;
+
+-- Who may call them, and how they are protected
+SELECT pg_temp.expect(
+  has_function_privilege('anon', 'public.cast_vote(text, uuid, uuid)', 'EXECUTE')
+  AND has_function_privilege('anon', 'public.vote_page(text, uuid)', 'EXECUTE'),
+  'visitors can call the vote functions');
+SELECT pg_temp.expect(
+  (SELECT bool_and(prosecdef AND proconfig @> ARRAY['search_path=""'])
+     FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('vote_page', 'cast_vote')),
+  'the vote functions are definer functions with a fixed, empty search path');
+
 -- Later tests go above this line.
 SELECT 'TENANCY TESTS PASSED' AS result;

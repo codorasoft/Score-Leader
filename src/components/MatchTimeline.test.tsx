@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { InLeague } from '../test/league'
 import { MatchTimeline } from './MatchTimeline'
+import { inArabic } from '../test/arabic'
 import type { MatchEvent, Player, Team } from '../lib/types'
 
 const teams = [
@@ -32,4 +33,16 @@ it('shows card events when cards is on', () => {
   render(<InLeague features={['cards']}><MatchTimeline events={events} teams={teams} players={players} /></InLeague>)
   expect(screen.getByText(/Omar/)).toBeInTheDocument()
   expect(screen.queryByText(/Sami/)).not.toBeInTheDocument()
+})
+
+it("shows a red card's minutes in correct Arabic", async () => {
+  await inArabic(() => {
+    const reds = [
+      ev({ id: 'r1', event_type: 'red_card', player_id: 'a', suspension_minutes: 2 }),
+      ev({ id: 'r2', event_type: 'red_card', player_id: 'b', suspension_minutes: 3, created_at: '2026-01-01T00:01:00Z' }),
+    ]
+    render(<InLeague features={['cards']}><MatchTimeline events={reds} teams={teams} players={players} /></InLeague>)
+    expect(screen.getByText('دقيقتان')).toBeInTheDocument()
+    expect(screen.getByText('3 دقائق')).toBeInTheDocument()
+  })
 })

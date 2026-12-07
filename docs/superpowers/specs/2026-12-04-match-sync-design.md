@@ -173,7 +173,7 @@ interface MatchCommand {
 |---|---|---|
 | `goal` | `playerId`, `teamId`, `assistId?`, `assistTeamId?`, `penalty?` | the clock is stopped; the player is not in `teamId`; `teamId` does not play. **Never because of the assist** |
 | `own_goal` | `playerId`, `teamId` | as goal |
-| `card` | `playerId`, `teamId`, `card`, `suspensionMinutes?` | as goal; `cards` is off |
+| `card` | `playerId`, `teamId`, `card`, `suspensionMinutes?`, `suspensionStartedAt?` (red only: the confirm, in server time; stored as `suspension_started_at`, which is `occurredAt` when it is missing) | as goal; `cards` is off |
 | `interception` | `playerId`, `teamId` | as goal |
 | `suspension_end` | `target` | there is no such open suspension |
 | `swap` | `playerA`, `teamA`, `playerB`, `teamB`: the teams they leave | one is no longer there; `swaps` is off |
