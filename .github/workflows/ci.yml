@@ -67,16 +67,16 @@ jobs:
       - name: Build
         run: npx vite build
 
-  # The tests are most of the time of this workflow, so they are cut into three parts that run on three machines at once
+  # The tests are most of the time of this workflow, so they are cut into four parts that run on four machines at once
   tests:
-    name: Web app tests (part ${{ matrix.shard }} of 3)
+    name: Web app tests (part ${{ matrix.shard }} of 4)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       # A failure in one part must not hide the failures in the others
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     env:
       VITE_SUPABASE_URL: https://example.supabase.co
       VITE_SUPABASE_ANON_KEY: dummy-key
@@ -96,4 +96,4 @@ jobs:
         run: npm ci
 
       - name: Tests
-        run: npm test -- --shard=${{ matrix.shard }}/3
+        run: npm test -- --shard=${{ matrix.shard }}/4
