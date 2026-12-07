@@ -4,7 +4,8 @@ import type { MatchEvent } from '../src/domain/match.ts'
 import type { Action, MatchSetup, Moment } from '../src/domain/types.ts'
 import { translate, type Translate } from '../src/i18n/translate.ts'
 import {
-  backFrom, canOwnGoal, describe as describeEvent, leftToRight, MATCH, nameFinder, playerChoices, playing, timelineEntries, type Step,
+  backFrom, canOwnGoal, describe as describeEvent, leftToRight, MATCH, nameFinder, playerChoices, playing, swapChoices, timelineEntries,
+  type Step,
 } from '../src/screens/match/steps.ts'
 import { FakeTime, goal, openMatch, openSql, ownGoal, SETUP, START, swap, undo } from './helpers.ts'
 
@@ -32,8 +33,12 @@ describe('backFrom: where the phone\'s Back goes', () => {
     assert.deepEqual(backFrom({ kind: 'cardMinutes', moment, playerId: 'g1' }), { kind: 'cardType', moment, playerId: 'g1' })
   })
 
+  it('goes from the swap\'s second player to its first, with the same moment', () => {
+    assert.deepEqual(backFrom({ kind: 'swapWith', moment, firstId: 'g1' }), { kind: 'swap', moment })
+  })
+
   it('goes from every other question to the match', () => {
-    const others: Step[] = [{ kind: 'scorer', moment }, { kind: 'cardWho', moment }, { kind: 'measurements' }, { kind: 'match' }]
+    const others: Step[] = [{ kind: 'scorer', moment }, { kind: 'cardWho', moment }, { kind: 'swap', moment }, { kind: 'measurements' }, { kind: 'match' }]
     for (const step of others) assert.deepEqual(backFrom(step), MATCH)
     const { match } = open()
     match.record(START)
@@ -139,5 +144,27 @@ describe('timelineEntries', () => {
     // An own goal shows the team it counts for
     assert.equal(second!.team?.id, 'green')
     assert.equal(second!.assistId, undefined)
+  })
+})
+
+describe('swapChoices: the players a swap offers', () => {
+  it('offers every team of the booking, the waiting one too, in the setup\'s order', () => {
+    const { match } = open()
+    assert.deepEqual(ids(swapChoices(SETUP, match.getState())), [['green', ['g1', 'g2']], ['blue', ['b1', 'b2']], ['yellow', ['y1']]])
+  })
+
+  it('offers only the other teams once the first player is chosen, as he is now', () => {
+    const { match } = open()
+    assert.deepEqual(ids(swapChoices(SETUP, match.getState(), 'g1')), [['blue', ['b1', 'b2']], ['yellow', ['y1']]])
+    assert.deepEqual(ids(swapChoices(SETUP, match.getState(), 'y1')), [['green', ['g1', 'g2']], ['blue', ['b1', 'b2']]])
+    match.record(swap('g1', 'green', 'y1', 'yellow'))
+    // g1 waits in yellow now, and y1 plays in green
+    assert.deepEqual(ids(swapChoices(SETUP, match.getState(), 'g1')), [['green', ['g2', 'y1']], ['blue', ['b1', 'b2']]])
+  })
+
+  it('leaves out a team with nobody in it', () => {
+    const empty: MatchSetup = { ...SETUP, lineup: { g1: 'green', b1: 'blue' } }
+    const { match } = { match: openMatch(openSql(), new FakeTime(), { setup: empty }) }
+    assert.deepEqual(ids(swapChoices(empty, match.getState())), [['green', ['g1']], ['blue', ['b1']]])
   })
 })

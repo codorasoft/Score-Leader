@@ -54,6 +54,10 @@ export const en = {
   'card.min.other': '{{count}} min',
   'match.suspended': 'Suspended',
   'common.returnNow': 'RETURN NOW',
+  'match.swap': '↔ Swap',
+  'swap.title': 'Swap Players',
+  'swap.selectFirst': 'Select first player',
+  'swap.selectSecond': 'Select player to swap with',
 
   'app.title': 'Referee',
   'app.demo': 'Demo. Invented players, nothing is sent.',

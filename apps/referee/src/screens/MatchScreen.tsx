@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { BackHandler } from 'react-native'
-import { cardAction, goalAction, ownGoalAction } from '../domain/actions.ts'
+import { cardAction, goalAction, ownGoalAction, swapAction } from '../domain/actions.ts'
 import { lastUndoable } from '../domain/match.ts'
 import type { MatchRecorder } from '../domain/recorder.ts'
 import type { Action, MatchSetup, Moment } from '../domain/types.ts'
@@ -17,7 +17,8 @@ import { MatchView } from './match/MatchView.tsx'
 import { OwnGoal } from './match/OwnGoal.tsx'
 import type { Problem } from './match/parts.tsx'
 import { Scorer } from './match/Scorer.tsx'
-import { backFrom, describe, MATCH, nameFinder, type Step } from './match/steps.ts'
+import { backFrom, describe, MATCH, nameFinder, swapChoices, type Step } from './match/steps.ts'
+import { Swap } from './match/Swap.tsx'
 import { Undo } from './match/Undo.tsx'
 import { MeasurementsScreen } from './MeasurementsScreen.tsx'
 
@@ -88,6 +89,11 @@ function OpenMatch({ setup, recorder, listening, savedCount }: {
     if (action) record(action, moment)
   }
 
+  const recordSwap = (moment: Moment, firstId: string, secondId: string) => {
+    const action = swapAction(state, firstId, secondId)
+    if (action) record(action, moment)
+  }
+
   const nameOf = nameFinder(setup)
   const teamOf = (playerId: string) => setup.teams.find(({ id }) => id === state.lineup[playerId])
   const toMatch = () => setStep(MATCH)
@@ -108,6 +114,7 @@ function OpenMatch({ setup, recorder, listening, savedCount }: {
           onPause={() => record({ type: 'clock_pause', payload: {} })}
           onGoal={() => setStep({ kind: 'scorer', moment: recorder.moment() })}
           onCard={() => setStep({ kind: 'cardWho', moment: recorder.moment() })}
+          onSwap={() => setStep({ kind: 'swap', moment: recorder.moment() })}
           onUndo={(event) => setStep({ kind: 'undo', event })}
           onMeasurements={() => setStep({ kind: 'measurements' })}
         />
@@ -188,6 +195,30 @@ function OpenMatch({ setup, recorder, listening, savedCount }: {
           onCancel={toMatch}
         />
       )
+    case 'swap':
+      return (
+        <Swap
+          choices={swapChoices(setup, state)}
+          problem={problem}
+          onPick={(firstId) => setStep({ kind: 'swapWith', moment: step.moment, firstId })}
+          onBack={toMatch}
+          onCancel={toMatch}
+        />
+      )
+    case 'swapWith': {
+      const player = setup.players.find(({ id }) => id === step.firstId)
+      const team = setup.teams.find(({ id }) => id === state.lineup[step.firstId])
+      return (
+        <Swap
+          choices={swapChoices(setup, state, step.firstId)}
+          first={player && team && { player, team }}
+          problem={problem}
+          onPick={(secondId) => recordSwap(step.moment, step.firstId, secondId)}
+          onBack={() => setStep({ kind: 'swap', moment: step.moment })}
+          onCancel={toMatch}
+        />
+      )
+    }
     case 'measurements':
       return <MeasurementsScreen listening={listening} onClose={toMatch} />
   }

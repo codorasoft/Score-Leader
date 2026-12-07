@@ -33,3 +33,13 @@ export function cardAction(
     payload: { playerId, teamId, card, ...(red && suspensionMinutes && { suspensionMinutes }), ...(red && suspensionStartedAt && { suspensionStartedAt }) },
   }
 }
+
+/**
+ * A swap: the two players change teams. teamA and teamB are the teams they leave, read from the lineup now.
+ * Null when either is in no team, or both are in the same one: a swap of two teammates changes nothing (the web app ignores it too).
+ */
+export function swapAction(state: MatchState, firstId: string, secondId: string): Action | null {
+  const teamA = state.lineup[firstId]
+  const teamB = state.lineup[secondId]
+  return teamA && teamB && teamA !== teamB ? { type: 'swap', payload: { playerA: firstId, teamA, playerB: secondId, teamB } } : null
+}

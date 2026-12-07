@@ -12,8 +12,8 @@ import { Clock, ProblemAlert, Scoreboard, Suspensions, Timeline, type Problem } 
 import { describe } from './steps.ts'
 import { styles } from './styles.ts'
 
-/** The match itself: score, clock, suspensions, Start or Pause, Goal, Card, Undo of the last event, the timeline and listening. */
-export function MatchView({ setup, state, recorder, problem, saved, last, nameOf, listening, onStart, onPause, onGoal, onCard, onUndo, onMeasurements }: {
+/** The match itself: score, clock, suspensions, Start or Pause, Goal, Card, Swap, Undo of the last event, the timeline and listening. */
+export function MatchView({ setup, state, recorder, problem, saved, last, nameOf, listening, onStart, onPause, onGoal, onCard, onSwap, onUndo, onMeasurements }: {
   setup: MatchSetup
   state: MatchState
   recorder: Pick<MatchRecorder, 'elapsed' | 'now'>
@@ -26,6 +26,7 @@ export function MatchView({ setup, state, recorder, problem, saved, last, nameOf
   onPause: () => void
   onGoal: () => void
   onCard: () => void
+  onSwap: () => void
   onUndo: (event: MatchEvent) => void
   onMeasurements: () => void
 }) {
@@ -45,6 +46,8 @@ export function MatchView({ setup, state, recorder, problem, saved, last, nameOf
       {/* As on the web: only when the league has cards, and like Goal only once the match has started */}
       {setup.features.cards && <Button label={t('match.card')} disabled={!started} onPress={onCard} />}
       {!started && <Text style={styles.hint}>{t('match.startFirst')}</Text>}
+      {/* As on the web: only when the league has swaps, and also before Start */}
+      {setup.features.swaps && <Button label={t('match.swap')} onPress={onSwap} />}
       {last && <Button label={t('match.undo')} detail={describe(last, t, nameOf)} onPress={() => onUndo(last)} />}
       <Timeline setup={setup} state={state} nameOf={nameOf} />
       {saved > 0 && <Text style={styles.saved}>{t(`saved.${pluralForm(language, saved)}`, { count: saved })}</Text>}

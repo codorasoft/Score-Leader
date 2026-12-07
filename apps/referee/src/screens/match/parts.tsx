@@ -4,7 +4,7 @@ import { formatDuration, splitAddedTime } from '../../domain/clock.ts'
 import type { MatchState } from '../../domain/match.ts'
 import type { MatchRecorder } from '../../domain/recorder.ts'
 import { openSuspensions } from '../../domain/suspensions.ts'
-import type { MatchSetup } from '../../domain/types.ts'
+import type { MatchSetup, Player, Team } from '../../domain/types.ts'
 import { useLocalization } from '../../i18n/context.ts'
 import { Button, Card, TeamDot } from '../../ui/controls.tsx'
 import { TEAM_HEX } from '../../ui/theme.ts'
@@ -81,12 +81,23 @@ export function PlayerButtons({ setup, state, teammatesOf, onPick }: {
   teammatesOf?: string
   onPick: (playerId: string) => void
 }) {
+  return <TeamChoices choices={playerChoices(setup, state, teammatesOf)} onPick={onPick} />
+}
+
+/**
+ * One button per player, under his team's colour; side by side, or one team under the other in very large text or when
+ * a swap offers more than three teams.
+ */
+export function TeamChoices({ choices, onPick }: {
+  choices: { team: Team; players: Player[] }[]
+  onPick: (playerId: string) => void
+}) {
   const { t } = useLocalization()
-  // Half the width is too little for a name in very large text
-  const stacked = useWindowDimensions().fontScale > 1.5
+  // Half the width is too little for a name in very large text, and a quarter too little for most names
+  const stacked = useWindowDimensions().fontScale > 1.5 || choices.length > 3
   return (
     <View style={stacked ? styles.stack : styles.row}>
-      {playerChoices(setup, state, teammatesOf).map(({ team, players }) => (
+      {choices.map(({ team, players }) => (
         <View key={team.id} style={[styles.team, !stacked && styles.half, { borderTopColor: TEAM_HEX[team.color] }]}>
           <View style={styles.teamHeading}>
             <TeamDot color={team.color} />

@@ -17,17 +17,21 @@ export type Step =
   | { kind: 'cardWho'; moment: Moment }
   | { kind: 'cardType'; moment: Moment; playerId: string }
   | { kind: 'cardMinutes'; moment: Moment; playerId: string }
+  | { kind: 'swap'; moment: Moment }
+  | { kind: 'swapWith'; moment: Moment; firstId: string }
 
 export const MATCH: Step = { kind: 'match' }
 
 /**
  * The phone's Back goes one question back before it leaves the match: from the assist or the own goal to "Who scored?",
- * from the card's colour to its player and from its minutes to its colour, always with the same moment.
+ * from the card's colour to its player and from its minutes to its colour, from the second player of a swap to the first,
+ * always with the same moment.
  */
 export function backFrom(step: Step): Step {
   if (step.kind === 'assist' || step.kind === 'ownGoal') return { kind: 'scorer', moment: step.moment }
   if (step.kind === 'cardType') return { kind: 'cardWho', moment: step.moment }
   if (step.kind === 'cardMinutes') return { kind: 'cardType', moment: step.moment, playerId: step.playerId }
+  if (step.kind === 'swapWith') return { kind: 'swap', moment: step.moment }
   return MATCH
 }
 
@@ -47,6 +51,17 @@ export const playerChoices = (setup: MatchSetup, state: MatchState, teammatesOf?
       team,
       players: setup.players.filter((player) => state.lineup[player.id] === team.id && player.id !== teammatesOf),
     }))
+
+/**
+ * The players a swap offers, by team, as the web app's swap dialog: every team of the booking, the waiting ones too, in the setup's order.
+ * Once the first player is chosen, only the other teams: the web app greys out his own team (SwapDialog.tsx), this app leaves it out.
+ * Teams with nobody to offer are left out.
+ */
+export const swapChoices = (setup: MatchSetup, state: MatchState, firstId?: string): { team: Team; players: Player[] }[] =>
+  setup.teams
+    .filter((team) => !firstId || state.lineup[firstId] !== team.id)
+    .map((team) => ({ team, players: setup.players.filter((player) => state.lineup[player.id] === team.id) }))
+    .filter(({ players }) => players.length > 0)
 
 export const nameFinder = (setup: MatchSetup) => (id: string): string => setup.players.find((player) => player.id === id)?.name ?? '?'
 
